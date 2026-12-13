@@ -60,6 +60,7 @@ activity:
     mayhemSampleBasis: 统计日期 · {{date}}
     mayhemRecommendations: 英雄海克斯推荐
     mayhemWinRate: 胜率 {{rate}}
+    mayhemGames: '{{count}} 场'
     mayhemRating: 评级 {{rating}}
     mayhemBuilds: 出装推荐
     mayhemSkillOrder: 技能加点

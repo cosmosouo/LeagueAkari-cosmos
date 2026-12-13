@@ -60,6 +60,8 @@ activity:
     mayhemSampleBasis: Statistics date · {{date}}
     mayhemRecommendations: Champion augment recommendations
     mayhemWinRate: Win rate {{rate}}
+    mayhemGames_one: '{{count}} game'
+    mayhemGames_other: '{{count}} games'
     mayhemRating: Rating {{rating}}
     mayhemBuilds: Recommended builds
     mayhemSkillOrder: Skill order

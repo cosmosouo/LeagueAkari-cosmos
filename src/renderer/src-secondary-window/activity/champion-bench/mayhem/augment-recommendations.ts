@@ -7,6 +7,7 @@ export type Qq101MayhemDetails = Awaited<ReturnType<Qq101DataSource['getMayhemDe
 export interface MayhemAugmentRecommendation {
   augmentId: number
   winRate: number | null
+  games: number | null
   rating: string | null
   pickRate: number | null
   lowSample: boolean
@@ -34,6 +35,7 @@ export function createMayhemAugmentRecommendations(
     recommendations.set(augment.augmentId, {
       augmentId: augment.augmentId,
       winRate: augment.winRate,
+      games: augment.games,
       rating: qq101?.grade ?? null,
       ratingSource: qq101?.grade ? 'qq101' : null,
       pickRate: qq101?.pickRate ?? null,
@@ -51,6 +53,7 @@ export function createMayhemAugmentRecommendations(
     recommendations.set(augment.augmentId, {
       augmentId: augment.augmentId,
       winRate: null,
+      games: null,
       rating: augment.grade,
       ratingSource: augment.grade ? 'qq101' : null,
       pickRate: augment.pickRate,
@@ -68,11 +71,12 @@ export function createMayhemAugmentRecommendations(
     recommendations.set(row.id, {
       augmentId: row.id,
       winRate: current?.winRate ?? null,
+      games: current?.games ?? null,
       rating: `T${row.tier}`,
       ratingSource: 'opgg',
       pickRate: current?.pickRate ?? null,
       lowSample: current?.lowSample ?? false,
-      source: current?.source ?? 'opgg',
+      source: current?.winRate != null ? current.source : 'opgg',
       band: current?.band ?? null
     })
   }
@@ -99,6 +103,10 @@ export function bestOffer(
   rows: readonly MayhemAugmentRecommendation[]
 ) {
   const candidates = rows.filter((row) => row.winRate !== null && offers.includes(row.augmentId))
-  if (candidates.length < 2 || candidates[0].winRate === candidates[1].winRate) return null
-  return candidates[0].augmentId
+  if (candidates.length < 2) return null
+
+  // Rows are ordered by champion win rate. Prefer reliable samples in the current offer.
+  const reliable = candidates.filter((row) => !row.lowSample)
+  const [best, next] = reliable.length ? reliable : candidates
+  return best.winRate === next?.winRate ? null : best.augmentId
 }

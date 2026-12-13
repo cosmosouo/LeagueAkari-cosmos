@@ -37,9 +37,14 @@
                 t('mayhemRecommended')
               }}</span>
               <div class="flex flex-col items-end">
-                <strong class="tabular-nums">{{
-                  slot.row?.winRate != null ? percent(slot.row.winRate) : slot.row?.rating || '—'
-                }}</strong>
+                <div class="flex items-baseline gap-1.5 tabular-nums">
+                  <span v-if="slot.row?.games != null" class="text-[10px] text-white/70">{{
+                    t('mayhemGames', { count: slot.row.games })
+                  }}</span>
+                  <strong>{{
+                    slot.row?.winRate != null ? percent(slot.row.winRate) : slot.row?.rating || '—'
+                  }}</strong>
+                </div>
                 <span v-if="slot.row" class="text-[10px] text-white/70"
                   >{{ t(`mayhemSource.${slot.row.source}`) }} ·
                   {{ t(`mayhemTier.${slot.row.band ?? 'all'}`)
@@ -68,8 +73,7 @@
             <div v-if="!store.ocrAvailable" class="text-amber-200">{{ t('ocrUnavailable') }}</div>
             <section v-if="builds.length" class="flex flex-col gap-1.5">
               <div class="flex items-center justify-between">
-                <strong>{{ t('mayhemBuilds') }}</strong
-                ><span class="text-white/65"
+                <strong>{{ t('mayhemBuilds') }}</strong><span class="text-white/65"
                   >{{ sourceName(buildSource) }} · {{ t('mayhemTier.all') }}</span
                 >
               </div>
@@ -87,8 +91,7 @@
             </section>
             <section v-if="skills.length" class="flex flex-col gap-1.5">
               <div class="flex items-center justify-between">
-                <strong>{{ t('mayhemSkillOrder') }}</strong
-                ><span class="text-white/65"
+                <strong>{{ t('mayhemSkillOrder') }}</strong><span class="text-white/65"
                   >{{ sourceName(skillSource) }} · {{ t('mayhemTier.all') }}</span
                 >
               </div>
@@ -205,8 +208,10 @@ const showDestiny = computed(
     (destinySelected.value && (expanded.value || recentPick.value))
 )
 
-watch(offer, (current, previous, cleanup) => {
-  if (current.length || !previous?.length || previous[store.clicked] !== DESTINY_ID) return
+// Repeated OCR misses after a pick should not cancel the item preview timer.
+const destinySlot = computed(() => (offer.value.length ? offer.value.indexOf(DESTINY_ID) : null))
+watch(destinySlot, (current, previous, cleanup) => {
+  if (current !== null || store.clicked < 0 || previous !== store.clicked) return
   destinySelected.value = true
   recentPick.value = true
   const timeout = setTimeout(() => {
