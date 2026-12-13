@@ -81,6 +81,18 @@
       <ClientConnection ref="client-connection-body" />
     </NPopover>
 
+    <NPopover placement="right-end" :duration="250">
+      <template #trigger>
+        <div class="menu-item">
+          <div class="menu-item__inner">
+            <NIcon class="menu-item__icon"><PhonePortraitIcon /></NIcon>
+            <MarqueeText class="menu-item__label">{{ t('lanMobile.title') }}</MarqueeText>
+          </div>
+        </div>
+      </template>
+      <LanMobilePanel />
+    </NPopover>
+
     <!-- settings -->
     <NTooltip placement="right" :disabled="!isCollapsed">
       <template #trigger>
@@ -104,6 +116,7 @@
 import LcuImage from '@renderer-shared/components/LcuImage.vue'
 import MarqueeText from '@renderer-shared/components/MarqueeText.vue'
 import StreamerModeMaskedText from '@renderer-shared/components/StreamerModeMaskedText.vue'
+import LanMobilePanel from '@renderer-shared/components/lan-mobile/LanMobilePanel.vue'
 import { useInstance } from '@renderer-shared/shards'
 import { useLeagueClientUxStore } from '@renderer-shared/shards/league-client-ux/store'
 import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
@@ -118,6 +131,7 @@ import {
   PlugDisconnected20Filled as PlugDisconnected20FilledIcon,
   Settings28Filled as Settings28FilledIcon
 } from '@vicons/fluent'
+import { PhonePortrait as PhonePortraitIcon } from '@vicons/ionicons5'
 import { useElementHover, useElementSize } from '@vueuse/core'
 import { useTranslation } from 'i18next-vue'
 import { NBadge, NIcon, NPopover, NProgress, NTooltip, useNotification } from 'naive-ui'

@@ -8,6 +8,7 @@ export const MAIN_WINDOW_MAIN_NAMESPACE = 'window-manager-main/main-window'
 export const SECONDARY_WINDOW_MAIN_NAMESPACE = 'window-manager-main/secondary-window'
 export const ONGOING_GAME_WINDOW_MAIN_NAMESPACE = 'window-manager-main/ongoing-game-window'
 export const CD_TIMER_WINDOW_MAIN_NAMESPACE = 'window-manager-main/cd-timer-window'
+export const MAYHEM_WINDOW_MAIN_NAMESPACE = 'window-manager-main/mayhem-window'
 
 export interface WindowManagerRendererContext {
   ipc: AkariIpcRenderer

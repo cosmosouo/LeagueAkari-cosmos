@@ -213,6 +213,8 @@ opgg:
     counter: Unfavorable matchups
     advantage: Favorable matchups
     empty: No Data Available
+    buildReference: 'Items, summoner spells and skill order use {{source}} {{mode}} recommendations'
+    buildReferenceUnavailable: Item, summoner spell and skill recommendations could not be loaded. Refresh to retry
     times: '{{times}} Games'
     expand: Expand
     collapse: Collapse

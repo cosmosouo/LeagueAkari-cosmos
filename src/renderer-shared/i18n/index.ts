@@ -3,6 +3,7 @@ import activityEn from '@shared/i18n/en/renderer/activity.yaml'
 import automationEn from '@shared/i18n/en/renderer/automation.yaml'
 import cdTimerEn from '@shared/i18n/en/renderer/cd-timer.yaml'
 import gameAssetsEn from '@shared/i18n/en/renderer/game-assets.yaml'
+import lanMobileEn from '@shared/i18n/en/renderer/lan-mobile.yaml'
 import leagueClientEn from '@shared/i18n/en/renderer/league-client.yaml'
 import matchCardEn from '@shared/i18n/en/renderer/match-card.yaml'
 import notificationsEn from '@shared/i18n/en/renderer/notifications.yaml'
@@ -20,6 +21,7 @@ import activityZhCN from '@shared/i18n/zh-CN/renderer/activity.yaml'
 import automationZhCN from '@shared/i18n/zh-CN/renderer/automation.yaml'
 import cdTimerZhCN from '@shared/i18n/zh-CN/renderer/cd-timer.yaml'
 import gameAssetsZhCN from '@shared/i18n/zh-CN/renderer/game-assets.yaml'
+import lanMobileZhCN from '@shared/i18n/zh-CN/renderer/lan-mobile.yaml'
 import leagueClientZhCN from '@shared/i18n/zh-CN/renderer/league-client.yaml'
 import matchCardZhCN from '@shared/i18n/zh-CN/renderer/match-card.yaml'
 import notificationsZhCN from '@shared/i18n/zh-CN/renderer/notifications.yaml'
@@ -56,6 +58,7 @@ const rendererEn = mergeRendererResources(
   settingsEn,
   automationEn,
   leagueClientEn,
+  lanMobileEn,
   rankedEn,
   matchCardEn,
   playerEn,
@@ -75,6 +78,7 @@ const rendererZhCN = mergeRendererResources(
   settingsZhCN,
   automationZhCN,
   leagueClientZhCN,
+  lanMobileZhCN,
   rankedZhCN,
   matchCardZhCN,
   playerZhCN,

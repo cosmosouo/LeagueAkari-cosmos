@@ -67,6 +67,26 @@
         class="flex items-center gap-1 px-2 [-webkit-app-region:no-drag]"
         @mousedown.left.prevent
       >
+        <NPopover trigger="click" placement="bottom-end" :show-arrow="false">
+          <template #trigger>
+            <NTooltip placement="bottom">
+              <template #trigger>
+                <NButton
+                  size="tiny"
+                  quaternary
+                  :aria-label="t('lanMobile.title')"
+                  class="h-7! w-7! p-0!"
+                >
+                  <template #icon>
+                    <NIcon :size="16"><PhonePortrait /></NIcon>
+                  </template>
+                </NButton>
+              </template>
+              {{ t('lanMobile.title') }}
+            </NTooltip>
+          </template>
+          <LanMobilePanel />
+        </NPopover>
         <NTooltip placement="bottom">
           <template #trigger>
             <NButton
@@ -141,6 +161,7 @@
 <script setup lang="ts">
 import OpggIcon from '@renderer-shared/assets/icon/OpggIcon.vue'
 import HorizontalExpand from '@renderer-shared/components/HorizontalExpand.vue'
+import LanMobilePanel from '@renderer-shared/components/lan-mobile/LanMobilePanel.vue'
 import MarqueeText from '@renderer-shared/components/MarqueeText.vue'
 import { useInstance } from '@renderer-shared/shards'
 import { useAppCommonStore } from '@renderer-shared/shards/app-common/store'
@@ -150,9 +171,9 @@ import { useSecondaryWindowStore } from '@renderer-shared/shards/window-manager/
 import { Pin, PinFilled } from '@vicons/carbon'
 import { DividerShort20Regular } from '@vicons/fluent'
 import type { ChampionDataSourceId } from '@shared/types/champion-data'
-import { Close, Pulse, Settings } from '@vicons/ionicons5'
+import { Close, PhonePortrait, Pulse, Settings } from '@vicons/ionicons5'
 import { useTranslation } from 'i18next-vue'
-import { NButton, NIcon, NTooltip } from 'naive-ui'
+import { NButton, NIcon, NPopover, NTooltip } from 'naive-ui'
 import { computed } from 'vue'
 
 import type { ChampionDataSourceOption } from '../sources/use-champion-data-sources'

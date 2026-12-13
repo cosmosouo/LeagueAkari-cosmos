@@ -1,3 +1,4 @@
+import type { AramhexBand } from '@shared/data-sources/aramhex'
 import {
   type BackgroundMaterialSetting,
   type DownloadTask,
@@ -97,6 +98,28 @@ export const useOngoingGameWindowStore = defineStore(
       settings,
       ...basicWindowState,
       fakeShow
+    }
+  }
+)
+
+export const useMayhemWindowStore = defineStore(
+  'shard:window-manager-renderer/mayhem-window',
+  () => {
+    const settings = shallowReactive({
+      enabled: true,
+      band: 'all' as AramhexBand | 'all',
+      opacity: 1,
+      pinned: true
+    })
+
+    return {
+      ...useBasicWindowStates(),
+      settings,
+      championId: ref(0),
+      hovered: ref(false),
+      titles: shallowRef<string[]>([]),
+      clicked: ref(-1),
+      ocrAvailable: ref(true)
     }
   }
 )

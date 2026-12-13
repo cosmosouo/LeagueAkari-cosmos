@@ -143,12 +143,22 @@ export interface OpggArenaDetails extends OpggBuildDetails {
   >
 }
 
+export interface OpggMayhemBuildReference {
+  source: 'opgg'
+  mode: 'aram'
+  patch: string
+}
+
 export interface OpggMayhemDetails extends OpggDetailsBase {
   kind: 'aram_mayhem'
   kiwiAugmentGroups: {
     rarity: OpggKiwiAugmentRarity
     augments: OpggChampionDataKiwiAugment[]
   }[]
+  build?: {
+    reference: OpggMayhemBuildReference
+    details: OpggStandardDetails
+  }
 }
 
 export type OpggChampionDataDetails = OpggStandardDetails | OpggArenaDetails | OpggMayhemDetails

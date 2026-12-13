@@ -1,19 +1,19 @@
 <template>
   <SettingsSection
-    v-if="champion && champion.kind !== 'aram_mayhem' && champion.skillMasteries.length"
+    v-if="build && build.skillMasteries.length"
     section-id="skill-order"
     :title="t('opgg.champion.abilityBuild')"
   >
     <template #headerSuffix>
       <ExpandButton
-        v-if="champion.skillMasteries.length > 2"
+        v-if="build.skillMasteries.length > 2"
         v-model:expanded="isSkillMasteriesExpanded"
       />
     </template>
 
     <div class="p-3">
       <SkillOrderDisplay
-        v-for="(m, i) of champion.skillMasteries.slice(0, isSkillMasteriesExpanded ? Infinity : 2)"
+        v-for="(m, i) of build.skillMasteries.slice(0, isSkillMasteriesExpanded ? Infinity : 2)"
         :key="m.recommendationId"
         :rank="i + 1"
         :priority="m.skills"
@@ -37,13 +37,13 @@ import { useOpggPage } from '../context'
 import ExpandButton from '@secondary-window/components/champion-statistics/ExpandButton.vue'
 import RecommendationStats from './RecommendationStats.vue'
 
-const { champion } = useOpggPage()
+const { build } = useOpggPage()
 const { t } = useTranslation()
 
 const isSkillMasteriesExpanded = ref(false)
 
 watchEffect(() => {
-  if (!champion.value) {
+  if (!build.value?.skillMasteries.length) {
     isSkillMasteriesExpanded.value = false
   }
 })

@@ -28,16 +28,18 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 
 import SecondaryWindowTitlebar from './components/SecondaryWindowTitlebar.vue'
 import { provideChampionData } from './context'
+import { useLanMobileBridge } from './lan-mobile-bridge'
 import { useSecondarySettingsNavigation } from './settings/navigation'
 import { useChampionDataSources } from './sources/use-champion-data-sources'
 
 const router = useRouter()
 const route = useRoute()
 
-provideChampionData()
+const championData = provideChampionData()
 useSecondarySettingsNavigation()
 
 const { sources, activeSource, selectSource } = useChampionDataSources()
+useLanMobileBridge(championData, activeSource, selectSource)
 const activeTab = computed(() => {
   if (route.name === 'activity') {
     return 'activity'

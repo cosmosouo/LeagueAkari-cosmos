@@ -44,13 +44,9 @@ export class OpggLoadoutExecutor {
 
     const details = snapshot.champion
 
-    if (details.kind === 'aram_mayhem') {
-      throw new Error('This mode does not provide loadout recommendations')
-    }
-
     if (request.kind === 'runes') {
-      if (details.kind === 'arena') {
-        throw new Error('Arena does not provide rune pages')
+      if (details.kind === 'arena' || details.kind === 'aram_mayhem') {
+        throw new Error('This mode does not provide rune pages')
       }
 
       const runes = details.runes.find((item) => item.recommendationId === request.recommendationId)
@@ -61,11 +57,18 @@ export class OpggLoadoutExecutor {
 
       await this._applyRunes(snapshot, runes)
     } else if (request.kind === 'spells') {
-      if (details.kind === 'arena') {
-        throw new Error('Arena does not provide summoner spell recommendations')
+      const spellDetails =
+        details.kind === 'aram_mayhem'
+          ? details.build?.details
+          : details.kind === 'arena'
+            ? null
+            : details
+
+      if (!spellDetails || !('summonerSpells' in spellDetails)) {
+        throw new Error('This mode does not provide summoner spell recommendations')
       }
 
-      const spells = details.summonerSpells.find(
+      const spells = spellDetails.summonerSpells.find(
         (item) => item.recommendationId === request.recommendationId
       )
 
@@ -75,11 +78,16 @@ export class OpggLoadoutExecutor {
 
       await this._applySpells(spells.spellIds)
     } else {
-      if (!details.itemSet || request.recommendationId !== details.itemSet.recommendationId) {
+      const buildDetails = details.kind === 'aram_mayhem' ? details.build?.details : details
+
+      if (
+        !buildDetails?.itemSet ||
+        request.recommendationId !== buildDetails.itemSet.recommendationId
+      ) {
         throw new Error('Item set recommendation does not exist')
       }
 
-      await this._applyItems(snapshot, details.itemSet.groups)
+      await this._applyItems(snapshot, buildDetails.itemSet.groups)
     }
   }
 

@@ -144,6 +144,7 @@ const destinations = {
   'multi-window.secondary.opacity': { route: { tab: 'multi-window' } },
   'multi-window.secondary.skin-selector': { route: { tab: 'multi-window' } },
   'multi-window.secondary.reset-position': { route: { tab: 'multi-window' } },
+  'multi-window.lan-mobile': { route: { tab: 'multi-window' } },
   'multi-window.ongoing-game': { route: { tab: 'multi-window' } },
   'multi-window.ongoing-game.enabled': { route: { tab: 'multi-window' } },
   'multi-window.ongoing-game.shortcut': { route: { tab: 'multi-window' } },

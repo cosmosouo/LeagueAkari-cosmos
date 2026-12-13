@@ -58,15 +58,17 @@ export type OpggLoadedOverview =
       augmentRarities: ReadonlyMap<number, OpggMetaAugment['rarity']> | null
     }
 
+export interface OpggLoadedAramChampion {
+  mode: 'aram'
+  response: OpggAramChampionDetailsResponse
+}
+
 export type OpggLoadedChampion =
   | {
       mode: 'ranked' | 'flex'
       response: OpggRankedChampionDetailsResponse
     }
-  | {
-      mode: 'aram'
-      response: OpggAramChampionDetailsResponse
-    }
+  | OpggLoadedAramChampion
   | {
       mode: 'nexus_blitz'
       response: OpggAramChampionDetailsResponse
@@ -84,4 +86,5 @@ export type OpggLoadedChampion =
       summary: OpggAramMayhemTiersResponse['data'][number]
       response: OpggAramMayhemChampionAugmentsResponse
       augmentRarities: ReadonlyMap<number, OpggMetaAugment['rarity']> | null
+      build?: { version: string; champion: OpggLoadedAramChampion }
     }

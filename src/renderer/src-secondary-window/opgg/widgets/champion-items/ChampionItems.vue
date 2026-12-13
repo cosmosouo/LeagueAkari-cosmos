@@ -19,13 +19,14 @@ import { useOpggPage } from '../../context'
 import ItemRecommendations from './ItemRecommendations.vue'
 import ChampionItemProgression from './ChampionItemProgression.vue'
 
-const { champion } = useOpggPage()
+const { champion, build } = useOpggPage()
 const { t } = useTranslation()
 
 const groups = computed(() => {
   const details = champion.value
+  const recommendations = build.value
 
-  if (!details || details.kind === 'aram_mayhem') {
+  if (!details || !recommendations) {
     return []
   }
 
@@ -39,14 +40,14 @@ const groups = computed(() => {
     {
       key: 'starting',
       title: 'starterItemText',
-      items: details.starterItems,
+      items: recommendations.starterItems,
       columns: 1 as const,
       visibleCount: 4
     },
     {
       key: 'boots',
       title: 'boots',
-      items: details.boots,
+      items: recommendations.boots,
       columns: 2 as const,
       visibleCount: 4
     },
@@ -64,7 +65,7 @@ const groups = computed(() => {
     {
       key: 'core',
       title: 'coreItemText',
-      items: details.coreItems,
+      items: recommendations.coreItems,
       columns: 1 as const,
       visibleCount: 4
     },
@@ -74,7 +75,7 @@ const groups = computed(() => {
           {
             key: 'items',
             title: 'itemText',
-            items: details.lastItems,
+            items: recommendations.lastItems,
             columns: 2 as const,
             visibleCount: 8
           }

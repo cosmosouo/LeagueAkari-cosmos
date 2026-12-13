@@ -547,11 +547,35 @@ export function projectDetails(
   ].some((items) => items.length > 0)
 
   if (champion.mode === 'aram_mayhem') {
+    const buildDetails = champion.build
+      ? projectDetails(champion.build.champion, 'top', resources)
+      : null
+    const buildReference = champion.build
+      ? {
+          source: 'opgg' as const,
+          mode: 'aram' as const,
+          patch: champion.build.version
+        }
+      : null
+    const hasVisibleBuildDetails =
+      buildDetails?.kind === 'aram' &&
+      [
+        buildDetails.summonerSpells,
+        buildDetails.skillMasteries,
+        buildDetails.starterItems,
+        buildDetails.boots,
+        buildDetails.coreItems,
+        buildDetails.lastItems
+      ].some((items) => items.length > 0)
+
     return {
       kind: 'aram_mayhem',
       summary,
-      hasContent: result.hasContent,
-      kiwiAugmentGroups: result.kiwiAugmentGroups
+      hasContent: result.hasContent || hasVisibleBuildDetails,
+      kiwiAugmentGroups: result.kiwiAugmentGroups,
+      ...(buildDetails?.kind === 'aram' && buildReference
+        ? { build: { reference: buildReference, details: buildDetails } }
+        : {})
     }
   }
 

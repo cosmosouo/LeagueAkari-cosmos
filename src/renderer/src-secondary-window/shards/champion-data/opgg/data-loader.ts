@@ -181,13 +181,17 @@ export class OpggChampionDataLoader {
       ])
       signal.throwIfAborted()
 
+      const build = await this.loadMayhemBuild(championId, signal)
+      signal.throwIfAborted()
+
       overview.augmentRarities ??= augmentRarities
 
       return {
         mode: 'aram_mayhem',
         summary,
         augmentRarities: overview.augmentRarities,
-        response: response.data
+        response: response.data,
+        ...(build ? { build } : {})
       }
     }
 
@@ -275,6 +279,46 @@ export class OpggChampionDataLoader {
       }
 
       this._logger.warn('OP.GG augment catalog request failed', error)
+      return null
+    }
+  }
+
+  async loadMayhemBuild(championId: number, signal: AbortSignal) {
+    try {
+      const { target } = await this.resolveTarget(
+        {
+          championId: null,
+          mode: 'aram',
+          region: 'global',
+          tier: 'all',
+          position: 'all',
+          version: null
+        },
+        signal,
+        false
+      )
+
+      if (target.mode !== 'aram') {
+        return null
+      }
+
+      const response = await this._api.getAramChampion(target.region, championId, {
+        tier: target.tier,
+        version: target.version,
+        signal
+      })
+      signal.throwIfAborted()
+
+      return {
+        version: target.version,
+        champion: { mode: 'aram' as const, response: response.data }
+      }
+    } catch (error) {
+      if (isAbortError(error)) {
+        throw error
+      }
+
+      this._logger.warn('OP.GG Mayhem ARAM build reference request failed', error)
       return null
     }
   }

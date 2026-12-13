@@ -110,6 +110,22 @@
           >
         </SettingsRow>
       </SettingsSection>
+      <SettingsSection v-if="as.isWindows" :title="t('opgg.filters.modes.aram_mayhem')">
+        <SettingsRow
+          :label="t('activity.championBench.overlay')"
+          :label-description="t('activity.championBench.overlayDescription')"
+          :label-width="400"
+        >
+          <NSwitch
+            size="small"
+            :value="mayhem.settings.enabled"
+            @update:value="(value) => wm.mayhemWindow.setEnabled(value)"
+          />
+        </SettingsRow>
+      </SettingsSection>
+      <SettingsSection setting-id="multi-window.lan-mobile" :title="t('lanMobile.title')">
+        <LanMobileSettings />
+      </SettingsSection>
       <SettingsSection
         setting-id="multi-window.ongoing-game"
         :title="
@@ -263,6 +279,7 @@
 </template>
 
 <script setup lang="ts">
+import LanMobileSettings from '@renderer-shared/components/lan-mobile/LanMobileSettings.vue'
 import SettingsRow from '@renderer-shared/components/settings-navigation/SettingsRow.vue'
 import SettingsSection from '@renderer-shared/components/settings-navigation/SettingsSection.vue'
 import { useInstance } from '@renderer-shared/shards'
@@ -275,6 +292,7 @@ import {
 import { AkariOngoingGameWindow } from '@renderer-shared/shards/window-manager'
 import {
   useCdTimerWindowStore,
+  useMayhemWindowStore,
   useOngoingGameWindowStore,
   useSecondaryWindowStore
 } from '@renderer-shared/shards/window-manager/store'
@@ -300,6 +318,7 @@ const as = useAppCommonStore()
 const secondaryWindowStore = useSecondaryWindowStore()
 const ogws = useOngoingGameWindowStore()
 const ctws = useCdTimerWindowStore()
+const mayhem = useMayhemWindowStore()
 
 const wm = useInstance(WindowManagerRenderer)
 

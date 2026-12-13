@@ -41,6 +41,42 @@ activity:
       accept: 'Accept trade in {time}'
       decline: 'Decline trade in {time}'
   championBench:
+    overlay: In-game overlay
+    overlayDescription: Recognizes augment titles locally when the game is in the foreground. Hover at the upper right for builds and skills. Requires Windows OCR and windowed or borderless mode.
+    mayhemDetails: Builds & skills
+    collapseDetails: Collapse
+    ocrUnavailable: Windows OCR language pack missing
+    mayhemUnknown: Unrecognized
+    mayhemLoading: Loading recommendations…
+    mayhemNoItems: No item samples available
+    mayhemGrade: 'Champion tier {{grade}}'
+    mayhemRecommended: Best
+    mayhemAramReference: OP.GG regular ARAM reference
+    mayhemPositions: [Left, Center, Right]
+    mayhemRetry: Retry
+    mayhemTeamStats: ARAM Mayhem team win rates
+    mayhemRank: Rank {{rank}}
+    mayhemStatsUnavailable: Win rate unavailable
+    mayhemSampleBasis: Statistics date · {{date}}
+    mayhemRecommendations: Champion augment recommendations
+    mayhemWinRate: Win rate {{rate}}
+    mayhemRating: Rating {{rating}}
+    mayhemBuilds: Recommended builds
+    mayhemSkillOrder: Skill order
+    mayhemDestinyItems: Destiny's Weapon item reference
+    mayhemDetailsUnavailable: Build and skill data is unavailable
+    mayhemTierLabel: Statistics tier
+    mayhemTier:
+      all: All players
+      casual: Casual
+      mid: Mid
+      high: Top 5%
+    mayhemSource:
+      opgg: OP.GG
+      qq101: QQ101
+      aramhex: AramHex
+    mayhemLowSample: Low sample size
+    mayhemYou: You
     title: Champion Bench
     notInBenchMode: Not currently in a bench mode
     notInPhase: Not in the champion selection phase

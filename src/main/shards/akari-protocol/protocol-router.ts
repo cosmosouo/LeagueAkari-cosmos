@@ -74,12 +74,10 @@ export class AkariProtocolRouter {
   private async _handleRequest(handler: AkariProtocolDomainHandler, uri: string, request: Request) {
     const registration = this._proxyRequestCancellation.register(request)
     const controller = new AbortController()
-    const signals = [request.signal, controller.signal]
-    if (registration) {
-      signals.push(registration.signal)
-    }
-
-    const signal = AbortSignal.any(signals)
+    const externalSignal = registration
+      ? AbortSignal.any([request.signal, registration.signal])
+      : request.signal
+    const signal = AbortSignal.any([externalSignal, controller.signal])
     const cleanup = () => {
       if (registration) {
         this._proxyRequestCancellation.dispose(registration)
@@ -107,10 +105,13 @@ export class AkariProtocolRouter {
 
       // Keep cancellation alive for the body, not just the headers. The pipe preserves
       // backpressure and cancels its source when the downstream reader stops.
-      void response.body.pipeTo(stream.writable, { signal }).then(cleanup, (error) => {
-        controller.abort(error)
-        cleanup()
-      })
+      // Feeding the reader's own cancellation back into pipeTo would reject cancel() on Node 24.
+      void response.body
+        .pipeTo(stream.writable, { signal: externalSignal })
+        .then(cleanup, (error) => {
+          controller.abort(error)
+          cleanup()
+        })
 
       return proxiedResponse
     } catch (error) {

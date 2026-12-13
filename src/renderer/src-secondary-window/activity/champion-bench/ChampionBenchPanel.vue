@@ -2,6 +2,8 @@
   <ChampionBench
     v-if="session?.benchEnabled"
     :current-champion-id="lcs.champSelect.currentChampion || null"
+    :current-champion-rank="ranks[lcs.champSelect.currentChampion || -1]"
+    :rank-mode="mode"
     :champions="champions"
     :subset="personalChampions"
     :selecting="isSelecting"
@@ -21,6 +23,7 @@ import { computed, ref } from 'vue'
 
 import ChampionBench from './ChampionBench.vue'
 import type { BenchChampionOption } from './types'
+import { useOpggChampionRanks } from './useOpggChampionRanks'
 
 const { t } = useTranslation()
 const message = useMessage()
@@ -29,6 +32,7 @@ const componentName = useComponentName()
 const lcs = useLeagueClientStore()
 const lc = useInstance(LeagueClientRenderer)
 const logger = useInstance(LoggerRenderer)
+const { ranks, mode } = useOpggChampionRanks()
 
 const isSelecting = ref(false)
 
@@ -75,10 +79,15 @@ const availability = (championId: number): BenchChampionOption['availability'] =
   return 'available'
 }
 
-const toOption = (championId: number): BenchChampionOption => ({
-  championId,
-  availability: availability(championId)
-})
+const toOption = (championId: number): BenchChampionOption => {
+  const rank = ranks.value[championId]
+
+  return {
+    championId,
+    availability: availability(championId),
+    ...(rank && mode.value ? { rank, rankMode: mode.value } : {})
+  }
+}
 
 const personalIds = computed(() => (pendingCardPick.value ? subset.value : []))
 const personalChampions = computed(() => personalIds.value.map(toOption))

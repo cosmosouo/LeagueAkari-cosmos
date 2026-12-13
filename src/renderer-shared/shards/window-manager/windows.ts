@@ -4,6 +4,7 @@ import { BaseAkariWindowRenderer } from './base-akari-window'
 import {
   CD_TIMER_WINDOW_MAIN_NAMESPACE,
   MAIN_WINDOW_MAIN_NAMESPACE,
+  MAYHEM_WINDOW_MAIN_NAMESPACE,
   ONGOING_GAME_WINDOW_MAIN_NAMESPACE,
   SECONDARY_WINDOW_MAIN_NAMESPACE,
   type WindowManagerRendererContext
@@ -11,6 +12,7 @@ import {
 import {
   useCdTimerWindowStore,
   useMainWindowStore,
+  useMayhemWindowStore,
   useOngoingGameWindowStore,
   useSecondaryWindowStore
 } from './store'
@@ -110,6 +112,32 @@ export class AkariOngoingGameWindow extends BaseAkariWindowRenderer<
 
   setShowShortcut(value: string | null) {
     return this._context.setting.set(ONGOING_GAME_WINDOW_MAIN_NAMESPACE, 'showShortcut', value)
+  }
+}
+
+export class AkariMayhemWindow extends BaseAkariWindowRenderer<
+  ReturnType<typeof useMayhemWindowStore>,
+  ReturnType<typeof useMayhemWindowStore>['settings']
+> {
+  constructor(context: WindowManagerRendererContext) {
+    super(
+      context,
+      MAYHEM_WINDOW_MAIN_NAMESPACE,
+      useMayhemWindowStore,
+      () => useMayhemWindowStore().settings
+    )
+  }
+
+  setEnabled(value: boolean) {
+    return this._context.setting.set(MAYHEM_WINDOW_MAIN_NAMESPACE, 'enabled', value)
+  }
+
+  setBand(value: ReturnType<typeof useMayhemWindowStore>['settings']['band']) {
+    return this._context.setting.set(MAYHEM_WINDOW_MAIN_NAMESPACE, 'band', value)
+  }
+
+  layout(expanded: boolean, height: number) {
+    return this._context.ipc.call(MAYHEM_WINDOW_MAIN_NAMESPACE, 'layout', expanded, height)
   }
 }
 

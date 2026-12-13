@@ -41,6 +41,42 @@ activity:
       accept: '{time}后接受交换'
       decline: '{time}后拒绝交换'
   championBench:
+    overlay: 对局浮窗
+    overlayDescription: 在前台游戏窗口本地识别海克斯标题并自动推荐。鼠标移至右上角查看出装和加点。需要 Windows 中文 OCR，支持窗口化和无边框模式。
+    mayhemDetails: 出装与加点
+    collapseDetails: 收起
+    ocrUnavailable: 缺少 Windows OCR 语言包
+    mayhemUnknown: 未识别
+    mayhemLoading: 正在加载推荐…
+    mayhemNoItems: 暂无可用装备样本
+    mayhemGrade: '英雄评级 {{grade}}'
+    mayhemRecommended: 推荐
+    mayhemAramReference: OP.GG 普通大乱斗参考
+    mayhemPositions: [左, 中, 右]
+    mayhemRetry: 重试
+    mayhemTeamStats: 海克斯大乱斗队伍胜率
+    mayhemRank: 第 {{rank}} 名
+    mayhemStatsUnavailable: 暂无胜率数据
+    mayhemSampleBasis: 统计日期 · {{date}}
+    mayhemRecommendations: 英雄海克斯推荐
+    mayhemWinRate: 胜率 {{rate}}
+    mayhemRating: 评级 {{rating}}
+    mayhemBuilds: 出装推荐
+    mayhemSkillOrder: 技能加点
+    mayhemDestinyItems: 命运之武器装备参考
+    mayhemDetailsUnavailable: 出装与加点资料暂不可用
+    mayhemTierLabel: 统计分段
+    mayhemTier:
+      all: 全体
+      casual: 娱乐
+      mid: 中分
+      high: 前 5%
+    mayhemSource:
+      opgg: OP.GG
+      qq101: QQ101
+      aramhex: AramHex
+    mayhemLowSample: 样本偏少
+    mayhemYou: 你
     title: 英雄选择台
     notInBenchMode: 当前不在随机模式中
     notInPhase: 未处于英雄选择过程中

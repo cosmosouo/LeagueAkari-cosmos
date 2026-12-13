@@ -18,6 +18,12 @@ export function provideOpggPage(id: () => number) {
 
   const championId = computed(() => pageState.value.query.championId)
   const champion = computed(() => pageState.value.champion)
+  const build = computed(() => {
+    const details = champion.value
+    if (details?.kind === 'aram_mayhem') return details.build?.details ?? null
+
+    return details
+  })
   const mode = computed(() => pageState.value.query.mode)
   const position = computed(() => pageState.value.query.position)
 
@@ -39,10 +45,9 @@ export function provideOpggPage(id: () => number) {
     controller.apply({ pageId: pageId.value, kind, recommendationId })
 
   const importItemSet = computed(() => {
-    const details = champion.value
-    const itemSet = details && details.kind !== 'aram_mayhem' ? details.itemSet : null
+    const itemSet = build.value?.itemSet
 
-    return itemSet && (() => apply('items', itemSet.recommendationId))
+    return itemSet ? () => apply('items', itemSet.recommendationId) : null
   })
 
   const context = {
@@ -51,6 +56,7 @@ export function provideOpggPage(id: () => number) {
 
     championId,
     champion,
+    build,
     mode,
     position,
 

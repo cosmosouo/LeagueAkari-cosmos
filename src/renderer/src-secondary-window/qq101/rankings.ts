@@ -29,7 +29,7 @@ export type RankingRow = RankingBase &
   )
 
 // QQ101 derives Mayhem tiers within each profession, before search or sorting.
-function tierAt(index: number, total: number) {
+export function tierAt(index: number, total: number) {
   let boundary = 1
 
   for (const [tier, proportion] of [0.04, 0.15, 0.3, 0.4].entries()) {

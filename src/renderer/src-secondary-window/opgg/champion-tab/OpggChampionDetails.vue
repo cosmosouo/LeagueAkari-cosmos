@@ -92,6 +92,22 @@
               </template>
             </ChampionTabHeader>
 
+            <div
+              v-if="mode === 'aram_mayhem'"
+              class="border-la-line/20 bg-la-card text-la-fg/60 col-span-full rounded-md border border-solid px-3 py-2 text-xs"
+              role="note"
+            >
+              <template v-if="buildReference">
+                {{
+                  t('opgg.champion.buildReference', {
+                    source: t(`opgg.filters.sources.${buildReference.source}`),
+                    mode: t(`opgg.filters.modes.${buildReference.mode}`)
+                  })
+                }}<span v-if="buildReference.patch"> · {{ buildReference.patch }}</span>
+              </template>
+              <template v-else>{{ t('opgg.champion.buildReferenceUnavailable') }}</template>
+            </div>
+
             <div v-if="!isEmpty" class="relative grid grid-cols-1 gap-x-3 gap-y-4 lg:grid-cols-2">
               <!-- 堆叠的艺术 -->
               <ChampionBalance />
@@ -143,6 +159,9 @@ const { getWinRateColor } = useWinRateTheme()
 const viewport = useScrollbarViewport('scrollbar')
 
 const stats = computed(() => champion.value?.summary ?? null)
+const buildReference = computed(() =>
+  champion.value?.kind === 'aram_mayhem' ? champion.value.build?.reference : null
+)
 const isEmpty = computed(() => champion.value && !champion.value.hasContent)
 const showContent = computed(
   () => !!champion.value && !isLoading.value && !isDataStale.value && !error.value

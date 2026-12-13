@@ -296,6 +296,11 @@ export const mainWindowTargets = [
         id: 'multi-window.secondary.reset-position',
         labelKey: 'settings.multiWindow.secondaryWindow.resetWindowPosition.label',
         descriptionKey: 'settings.multiWindow.secondaryWindow.resetWindowPosition.description'
+      },
+      {
+        id: 'multi-window.lan-mobile',
+        labelKey: 'lanMobile.title',
+        descriptionKey: 'lanMobile.settings.description'
       }
     ]
   },

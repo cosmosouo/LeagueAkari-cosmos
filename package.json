@@ -1,6 +1,7 @@
 {
   "name": "league-akari",
   "version": "1.5.2-beta",
+  "license": "MIT",
   "author": {
     "name": "hanxven",
     "email": "hanxven@gmail.com"
@@ -9,21 +10,24 @@
   "main": "./out/main/main.js",
   "scripts": {
     "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "vue-tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "test": "vitest run",
     "test:watch": "vitest",
     "start": "electron-vite preview",
-    "dev": "electron-vite dev --watch -- --inspect",
-    "dev:no-watch": "electron-vite dev -- --inspect",
+    "dev": "node scripts/build-mayhem-ocr.cjs && npm run build:mobile && electron-vite dev --watch -- --inspect",
+    "dev:no-watch": "node scripts/build-mayhem-ocr.cjs && npm run build:mobile && electron-vite dev -- --inspect",
+    "dev:mobile": "vite build --config vite.mobile.config.ts --watch",
     "storybook": "storybook dev -p 6006",
     "build:storybook": "storybook build",
     "build:native:win": "node native/win32-x64/scripts/build.js",
-    "build": "npm run typecheck && electron-vite build",
+    "build:mobile": "vite build --config vite.mobile.config.ts",
+    "build": "npm run typecheck && npm run build:mobile && electron-vite build",
     "benchmark:radix": "node scripts/run-radix-benchmark.mjs",
     "postinstall": "node scripts/clear-electron-rebuild-metadata.cjs",
-    "build:win": "npm run build && electron-builder --win --config",
+    "build:win": "node scripts/build-mayhem-ocr.cjs && npm run build && electron-builder --win --config",
     "build:win:native": "npm run build:native:win && npm run build:win",
     "gen-types": "tsc --declaration --emitDeclarationOnly --outDir ./out/types -p tsconfig.node.json",
     "build:mac": "npm run build && electron-builder --mac --config"

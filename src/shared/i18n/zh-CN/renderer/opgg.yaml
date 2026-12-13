@@ -213,6 +213,8 @@ opgg:
     counter: 劣势对位
     advantage: 优势对位
     empty: 暂无数据
+    buildReference: '出装、召唤师技能与技能点法参考 {{source}} 的{{mode}}数据'
+    buildReferenceUnavailable: 出装、召唤师技能与技能点法暂时无法加载，请刷新重试
     times: '{{times}} 场'
     expand: 展开
     collapse: 收起

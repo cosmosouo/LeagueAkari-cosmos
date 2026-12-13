@@ -6,12 +6,15 @@ files:
   - '!**/.vscode/*'
   - '!src{,/**}'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintignore,.eslintrc.cjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md,README-en.md,FAQ.md}'
+  - '!vite.mobile.config.{js,ts,mjs,cjs}'
+  - '!src/mobile{,/**}'
+  - '!{.eslintignore,.eslintrc.cjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md,README.zh-CN.md,README-en.md,CONTRIBUTING.md,FAQ.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml,yarn.lock}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,tsconfig.*.tsbuildinfo}'
   - '!{AGENTS.md,CLAUDE.md,PR_REQUIREMENTS.md}'
   - '!{.agents,.agents/**,.claude,.claude/**,.codex,.codex/**,.mcp.json,opencode.json}'
   - '!.playwright-mcp{,/**}'
+  - '!.codex-tmp{,/**}'
   - '!.storybook{,/**}'
   - '!storybook-static{,/**}'
   - '!bench-results{,/**}'
@@ -43,6 +46,9 @@ afterSign: ./scripts/macos/ensure-codesign.cjs
 asarUnpack:
   - resources/**
 win:
+  extraResources:
+    - from: native/mayhem/build/MayhemOcr.exe
+      to: MayhemOcr.exe
   target:
     - 7z
   executableName: LeagueAkari

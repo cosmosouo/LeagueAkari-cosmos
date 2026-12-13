@@ -1,9 +1,9 @@
 <template>
-  <BenchTooltip :text="label">
+  <BenchTooltip :text="tooltip">
     <button
       type="button"
       class="group focus-visible:outline-la-link relative flex size-(--bench-icon-size) shrink-0 cursor-pointer appearance-none rounded-sm border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 enabled:hover:brightness-110 disabled:cursor-not-allowed"
-      :aria-label="label"
+      :aria-label="tooltip"
       :disabled="champion.availability !== 'available'"
       @click="emit('choose', true)"
       @contextmenu.prevent="champion.availability === 'available' && emit('choose', false)"
@@ -17,6 +17,13 @@
             : 'border-la-line/20 brightness-75 grayscale'
         "
       />
+      <span
+        v-if="champion.rank"
+        class="bg-la-text/90 text-la-card pointer-events-none absolute bottom-0 left-0 rounded-xs px-0.5 text-[9px] leading-3 font-bold tabular-nums"
+        aria-hidden="true"
+      >
+        #{{ champion.rank }}
+      </span>
       <span
         v-if="champion.availability === 'locked'"
         class="bg-la-muted text-la-text pointer-events-none absolute -right-px -bottom-px flex size-3.5 items-center justify-center rounded-sm"
@@ -52,5 +59,19 @@ const label = computed(() => {
   }
 
   return t(`activity.championBench.${champion.availability}`, { name })
+})
+
+const tooltip = computed(() => {
+  if (!champion.rank || !champion.rankMode) return label.value
+
+  const rank = t('lanMobile.miniRank', {
+    rank: champion.rank,
+    mode: t(`opgg.filters.modes.${champion.rankMode}`)
+  })
+
+  return t('lanMobile.miniRankTooltip', {
+    champion: label.value,
+    rank
+  })
 })
 </script>

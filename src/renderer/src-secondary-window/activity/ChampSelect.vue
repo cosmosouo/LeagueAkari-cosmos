@@ -1,4 +1,5 @@
 <template>
+  <MayhemTeamStats />
   <ChampionBenchPanel />
   <SkinPickerPanel v-if="windowStore.settings.showSkinSelector && lcs.isConnected" />
   <ChampSelectOperations />
@@ -10,6 +11,7 @@ import { useLeagueClientStore } from '@renderer-shared/shards/league-client/stor
 import { useSecondaryWindowStore } from '@renderer-shared/shards/window-manager/store'
 
 import ChampionBenchPanel from './champion-bench/ChampionBenchPanel.vue'
+import MayhemTeamStats from './champion-bench/mayhem/MayhemTeamStats.vue'
 import SkinPickerPanel from './skin-picker/SkinPickerPanel.vue'
 
 const lcs = useLeagueClientStore()
