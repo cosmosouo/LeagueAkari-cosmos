@@ -62,7 +62,7 @@ jobs:
       matrix:
         include:
           - name: macOS
-            os: macos-15
+            os: macos-26
             build_command: yarn build:mac
             artifact_name: macos
             release_asset_prefix: league-akari-mac-arm64
