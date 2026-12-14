@@ -143,21 +143,25 @@ export class OpggChampionDataController {
 
   getRecommendedRunes() {
     const page = this.currentGamePage
-    if (
-      !page ||
-      page.stale ||
-      page.status !== 'ready' ||
-      !page.champion ||
-      !('runes' in page.champion)
-    ) {
+    if (!page || page.stale || page.status !== 'ready' || !page.champion) {
       return undefined
     }
 
-    const rune = page.champion.runes[0]
-
-    if (!rune) {
+    const details = page.champion
+    const build = details.kind === 'aram_mayhem' ? details.build?.details : details
+    if (!build || !('runes' in build) || build.summary.championId !== page.query.championId) {
       return undefined
     }
+
+    const rune = build.runes.find(
+      (page) =>
+        page.primaryStyleId > 0 &&
+        page.secondaryStyleId > 0 &&
+        page.primaryRuneIds.length === 4 &&
+        page.secondaryRuneIds.length === 2 &&
+        page.statShardIds.length === 3
+    )
+    if (!rune) return undefined
 
     return {
       primaryStyleId: rune.primaryStyleId,

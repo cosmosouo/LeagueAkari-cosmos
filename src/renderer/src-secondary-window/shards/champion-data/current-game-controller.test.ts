@@ -98,6 +98,17 @@ function setup(overrides: Partial<Record<ChampionDataSourceId, BindCurrentGameSo
   const runes = new LoadoutExecutor(transport, { warn: vi.fn() }, game.markManual)
   const stats = { play: 100, win_rate: 0.5, pick_rate: 0.1, ban_rate: 0, kda: 3, tier: 1, rank: 1 }
   const summary = (id: number) => ({ id, average_stats: stats, roles: [], positions: [] })
+  const recommendedRune = {
+    id: 1,
+    primary_page_id: 8000,
+    secondary_page_id: 8100,
+    primary_rune_ids: rune.primaryRuneIds,
+    secondary_rune_ids: rune.secondaryRuneIds,
+    stat_mod_ids: rune.statShardIds,
+    play: 100,
+    win: 50,
+    pick_rate: 1
+  }
   const api = {
     getChampionVersions: vi.fn(async () => ({ data: { data: ['16.21'] } })),
     getAramMayhemTiers: vi.fn(async () => ({
@@ -111,7 +122,7 @@ function setup(overrides: Partial<Record<ChampionDataSourceId, BindCurrentGameSo
           summary: summary(1),
           summoner_spells: [{ ids: [4, 32], play: 100, win: 55, pick_rate: 0.7 }],
           core_items: [{ ids: [3115], play: 100, win: 60, pick_rate: 0.5 }],
-          runes: [],
+          runes: [recommendedRune],
           starter_items: [],
           last_items: [],
           boots: [],
@@ -128,19 +139,7 @@ function setup(overrides: Partial<Record<ChampionDataSourceId, BindCurrentGameSo
       data: {
         data: {
           summary: summary(id),
-          runes: [
-            {
-              id: 1,
-              primary_page_id: 8000,
-              secondary_page_id: 8100,
-              primary_rune_ids: rune.primaryRuneIds,
-              secondary_rune_ids: rune.secondaryRuneIds,
-              stat_mod_ids: rune.statShardIds,
-              play: 100,
-              win: 50,
-              pick_rate: 1
-            }
-          ],
+          runes: [recommendedRune],
           summoner_spells: [{ ids: [4, 14], play: 100, win: 55, pick_rate: 0.7 }],
           core_items: [{ ids: [3040, 3121], play: 100, win: 60, pick_rate: 0.5 }],
           starter_items: [],
@@ -400,6 +399,60 @@ describe('current game pages and loadout automation', () => {
     expect(f.writeItemSetsToDisk.mock.calls[0][0][0]).toMatchObject({
       blocks: [{ items: [{ id: '3115' }, { id: '6653' }] }]
     })
+  })
+
+  it.each(['opgg', 'qq101'] as const)(
+    'activates the complete Mayhem reference when the map permits runes with %s',
+    async (defaultSource) => {
+      const f = setup()
+      f.store.settings.sourcePreferences = { ...f.store.settings.sourcePreferences, defaultSource }
+      f.client.gameflow.session!.map = {
+        gameMode: 'KIWI',
+        properties: { suppressRunesMasteriesPerks: false }
+      } as GameflowSession['map']
+      f.select(1, true, '')
+      f.client.champSelect.session!.actions = []
+      f.openWindow()
+      await vi.waitFor(() => expect(f.perks.putCurrentPage).toHaveBeenCalledWith(100))
+      expect(f.game.mayhemRunesDisabled).toBe(false)
+      expect(f.perks.putPage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 100,
+          primaryStyleId: 8000,
+          subStyleId: 8100,
+          selectedPerkIds: [...rune.primaryRuneIds, ...rune.secondaryRuneIds, ...rune.statShardIds]
+        })
+      )
+      expect(f.champSelectApi.setSummonerSpells).toHaveBeenCalledOnce()
+      expect(f.writeItemSetsToDisk).toHaveBeenCalledOnce()
+    }
+  )
+
+  it('cancels pending rune writes when queue 2400 suppresses perks', async () => {
+    const f = setup()
+    const inventory = deferred<{ data: { canAddCustomPage: boolean } }>()
+    f.perks.getPerkInventory.mockReturnValueOnce(inventory.promise)
+    const session = f.client.gameflow.session!
+    session.gameData.queue.id = 2400
+    session.map = { properties: { suppressRunesMasteriesPerks: false } } as GameflowSession['map']
+    f.select(1, true, '')
+    f.openWindow()
+    await vi.waitFor(() => expect(f.perks.getPerkInventory).toHaveBeenCalledOnce())
+    f.client.gameflow.session = {
+      ...session,
+      map: {
+        ...session.map,
+        properties: { ...session.map.properties, suppressRunesMasteriesPerks: true }
+      }
+    }
+    await nextTick()
+    inventory.resolve({ data: { canAddCustomPage: true } })
+    await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
+    expect(f.game.mayhemRunesDisabled).toBe(true)
+    expect(f.perks.putPage).not.toHaveBeenCalled()
+    expect(f.perks.putCurrentPage).not.toHaveBeenCalled()
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledOnce()
+    expect(f.champSelectApi.setSummonerSpells).toHaveBeenCalledOnce()
   })
 
   it('retries failed spell and item writes without reapplying successful recommendations', async () => {

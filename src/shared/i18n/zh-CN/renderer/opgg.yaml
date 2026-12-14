@@ -2,7 +2,7 @@ opgg:
   automation:
     currentGame: '当前对局'
     enabled: '自动应用推荐符文、召唤师技能、装备方案'
-    description: '副窗口打开时，锁定英雄后应用默认数据源的推荐，已保存的符文和召唤师技能预设优先。启用 OP.GG 后，海克斯大乱斗的召唤师技能参考其普通大乱斗数据。'
+    description: '副窗口打开时，锁定英雄后应用默认数据源的推荐，已保存的预设优先。海克斯大乱斗的召唤师技能和可用的普通符文参考 OP.GG 普通大乱斗数据，需启用 OP.GG。'
     preferences: '对局自动页查询偏好'
     preferencesDescription: '模式和分路跟随当前对局，始终使用最新版本。修改偏好后立即刷新推荐，保留已应用的配置。'
     retryApply: '重试应用'
@@ -14,6 +14,7 @@ opgg:
       loading: '正在加载推荐'
       missing-position: '缺少分路信息，无法自动配置'
       unsupported-mode: '此模式不支持自动应用推荐'
+      mayhemRunesDisabled: '本局已禁用普通符文，海克斯强化在对局中选择。'
       source-unavailable: '默认数据源不可用，本次不自动应用'
       preset: '已保存的英雄预设优先，其他项目使用在线推荐'
       paused: '窗口已隐藏，自动应用已暂停'

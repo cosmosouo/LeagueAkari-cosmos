@@ -2,7 +2,9 @@ import type { AramhexBand } from '@shared/data-sources/aramhex'
 import {
   type BackgroundMaterialSetting,
   type DownloadTask,
+  MAYHEM_SHOP_TABS,
   type MainWindowCloseAction,
+  type MayhemShopSettings,
   SECONDARY_WINDOW_AUTO_SHOW_STAGES
 } from '@shared/shards/window-manager'
 import { defineStore } from 'pinia'
@@ -108,6 +110,8 @@ export const useMayhemWindowStore = defineStore(
     const settings = shallowReactive({
       enabled: true,
       band: 'all' as AramhexBand | 'all',
+      shop: { tabs: [...MAYHEM_SHOP_TABS], defaultTab: 'items' } as MayhemShopSettings,
+      shopPosition: { x: 0.98, y: 0.18 },
       opacity: 1,
       pinned: true
     })
@@ -118,6 +122,8 @@ export const useMayhemWindowStore = defineStore(
       championId: ref(0),
       hovered: ref(false),
       titles: shallowRef<string[]>([]),
+      shopOpen: ref(false),
+      owned: shallowRef<number[]>([]),
       clicked: ref(-1),
       ocrAvailable: ref(true)
     }

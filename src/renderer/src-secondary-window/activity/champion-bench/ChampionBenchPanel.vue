@@ -17,11 +17,13 @@ import { useInstance } from '@renderer-shared/shards'
 import { LeagueClientRenderer } from '@renderer-shared/shards/league-client'
 import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
 import { LoggerRenderer } from '@renderer-shared/shards/logger'
+import { useChampionDataStore } from '@secondary-window/shards/champion-data/store'
 import { useTranslation } from 'i18next-vue'
 import { useMessage } from 'naive-ui'
 import { computed, ref } from 'vue'
 
 import ChampionBench from './ChampionBench.vue'
+import type { MayhemChampionStats } from './mayhem/useQq101MayhemStats'
 import type { BenchChampionOption } from './types'
 import { useOpggChampionRanks } from './useOpggChampionRanks'
 
@@ -33,6 +35,8 @@ const lcs = useLeagueClientStore()
 const lc = useInstance(LeagueClientRenderer)
 const logger = useInstance(LoggerRenderer)
 const { ranks, mode } = useOpggChampionRanks()
+const { mayhemStats } = defineProps<{ mayhemStats: Record<number, MayhemChampionStats> }>()
+const sources = useChampionDataStore()
 
 const isSelecting = ref(false)
 
@@ -81,6 +85,17 @@ const availability = (championId: number): BenchChampionOption['availability'] =
 
 const toOption = (championId: number): BenchChampionOption => {
   const rank = ranks.value[championId]
+  const stat = mayhemStats[championId]
+  if (stat?.rank > 0 && (stat.band || !rank || sources.effectiveDefaultSource === 'qq101')) {
+    return {
+      championId,
+      availability: availability(championId),
+      rank: stat.rank,
+      rankMode: 'aram_mayhem',
+      grade: stat.grade,
+      rankSource: stat.source
+    }
+  }
 
   return {
     championId,

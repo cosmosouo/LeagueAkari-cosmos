@@ -7,6 +7,13 @@
       @select="selectTab"
       @settings="router.push('/settings')"
     />
+    <div
+      v-if="automation.canAutoApplyRunes && championData.game.mayhemRunesDisabled"
+      class="bg-la-card text-la-fg/75 px-3 py-1.5 text-center text-xs"
+      role="status"
+    >
+      {{ t('opgg.automation.status.mayhemRunesDisabled') }}
+    </div>
     <RouterView v-slot="{ Component, route: currentRoute }">
       <KeepAlive>
         <component
@@ -22,7 +29,9 @@
 
 <script setup lang="ts">
 import { SetupInAppScope } from '@renderer-shared/shards/setup-in-app-scope/setup-in-app-scope-component'
+import { useChampionDataAutomationStore } from '@renderer-shared/shards/champion-data-automation/store'
 import type { ChampionDataSourceId } from '@shared/types/champion-data'
+import { useTranslation } from 'i18next-vue'
 import { computed } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
@@ -34,6 +43,8 @@ import { useChampionDataSources } from './sources/use-champion-data-sources'
 
 const router = useRouter()
 const route = useRoute()
+const { t } = useTranslation()
+const automation = useChampionDataAutomationStore()
 
 const championData = provideChampionData()
 useSecondarySettingsNavigation()

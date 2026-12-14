@@ -9,7 +9,9 @@ import {
   AramhexDataSource,
   type AramhexDestinyItems
 } from '@shared/data-sources/aramhex'
+import { type AramkitDetails, loadAramkitDetails } from '@shared/data-sources/aramkit'
 import { Qq101DataSource } from '@shared/data-sources/qq101'
+import type { MayhemShopTab } from '@shared/shards/window-manager'
 import type { OpggAramMayhemChampionAugment } from '@shared/types/opgg'
 import { type ComputedRef, computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
@@ -21,6 +23,7 @@ import {
 interface Build {
   itemIds: number[]
   winRate: number
+  pickRate?: number
 }
 
 interface SkillPlan {
@@ -49,6 +52,26 @@ export function useMayhemRecommendations(
   const official = shallowRef<Qq101MayhemDetails | null>(null)
   const tiers = shallowRef<OpggAramMayhemChampionAugment[]>([])
   const rates = shallowRef<AramhexAugmentStats[]>([])
+  const baselines = shallowRef(new Map<AramhexBand | null, number>())
+  const stages = shallowRef<AramkitDetails | null>(null)
+  const aramShop = shallowRef<Partial<Record<MayhemShopTab, Build[]>>>({})
+  const shop = computed(() => {
+    const tab = (key: MayhemShopTab) => {
+      const rows = official.value?.[key]
+      if (rows?.length) return { rows, source: 'qq101' }
+      if (aramShop.value[key]?.length) return { rows: aramShop.value[key], source: 'opgg' }
+      return {
+        rows: key === 'core' && buildSource.value === 'aramhex' ? builds.value : [],
+        source: 'aramhex'
+      }
+    }
+    return {
+      starting: tab('starting'),
+      items: tab('items'),
+      boots: tab('boots'),
+      core: tab('core')
+    }
+  })
   const version = ref('')
   const builds = shallowRef<Build[]>([])
   const skills = shallowRef<SkillPlan[]>([])
@@ -72,6 +95,7 @@ export function useMayhemRecommendations(
       const { signal } = controller
       cleanup(() => controller.abort())
       rates.value = []
+      baselines.value = new Map()
       version.value = ''
       if (id <= 0) return
 
@@ -80,12 +104,46 @@ export function useMayhemRecommendations(
         if (signal.aborted) return
         rates.value = result.rows
         version.value = result.version.snapshotAt
+        if (!inGame) return
+        const bands = new Set(result.rows.map((row) => row.band))
+        await Promise.all(
+          [...bands].map(async (actual) => {
+            const heroes = await aramhex.loadHeroes([id], actual, signal)
+            const hero = heroes.rows[id]
+            if (
+              !signal.aborted &&
+              hero?.band === actual &&
+              heroes.version.snapshotAt === result.version.snapshotAt
+            ) {
+              baselines.value = new Map(baselines.value).set(actual, hero.winRate)
+            }
+          })
+        )
       } catch (error) {
-        if (!signal.aborted) logger.warn('Mayhem', 'AramHex augment rates unavailable', error)
+        if (!signal.aborted) logger.warn('Mayhem', 'AramHex statistics unavailable', error)
       }
     },
     { immediate: true }
   )
+
+  if (inGame)
+    watch(
+      [championId, retry],
+      async ([id], _, cleanup) => {
+        stages.value = null
+        if (id <= 0) return
+        const request = new AbortController()
+        cleanup(() => request.abort())
+        try {
+          const data = await loadAramkitDetails(id, request.signal)
+          if (!request.signal.aborted) stages.value = data
+        } catch (error) {
+          if (!request.signal.aborted)
+            logger.warn('Mayhem', 'Stage and combo data unavailable', error)
+        }
+      },
+      { immediate: true }
+    )
 
   watch([championId, band], () => {
     destinyRequest?.abort()
@@ -124,6 +182,7 @@ export function useMayhemRecommendations(
       const { signal } = controller
       cleanup(() => controller.abort())
       official.value = null
+      aramShop.value = {}
       tiers.value = []
       builds.value = []
       skills.value = []
@@ -169,14 +228,39 @@ export function useMayhemRecommendations(
         }
         if (!inGame) return
 
-        if (useOpgg && (!builds.value.length || !skills.value.length)) {
+        if (
+          useOpgg &&
+          (!builds.value.length ||
+            !skills.value.length ||
+            Object.values(shop.value).some((tab) => !tab.rows.length))
+        ) {
           const reference = await opgg.loadMayhemBuild(id, signal)
           if (signal.aborted) return
           const data = reference?.champion.response.data
+          if (data) {
+            const items = (rows: typeof data.core_items) => {
+              // A rare one-off win should not lead the popular builds. Keep the
+              // most played rows and require at least 10% of the leading sample.
+              const minimum = Math.max(1, ...rows.map((row) => row.play / 10))
+              return rows
+                .filter((item) => item.play >= minimum && item.ids.length > 0)
+                .sort((a, b) => b.play - a.play)
+                .slice(0, 12)
+                .map((item) => ({
+                  itemIds: item.ids,
+                  winRate: item.win / item.play,
+                  pickRate: item.pick_rate
+                }))
+            }
+            aramShop.value = {
+              starting: items(data.starter_items),
+              items: items(data.last_items),
+              boots: items(data.boots),
+              core: items(data.core_items)
+            }
+          }
           if (data && !builds.value.length) {
-            builds.value = byWinRate(
-              data.core_items.map((row) => ({ itemIds: row.ids, winRate: row.win / row.play }))
-            )
+            builds.value = byWinRate(aramShop.value.core ?? [])
             buildSource.value = 'opgg'
           }
           if (data && !skills.value.length) {
@@ -206,6 +290,9 @@ export function useMayhemRecommendations(
 
   return {
     recommendations,
+    baselines,
+    stages,
+    shop,
     version,
     builds,
     skills,

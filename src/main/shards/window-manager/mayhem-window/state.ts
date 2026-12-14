@@ -1,4 +1,5 @@
 import type { AramhexBand } from '@shared/data-sources/aramhex'
+import { MAYHEM_SHOP_TABS, type MayhemShopSettings } from '@shared/shards/window-manager'
 import { makeAutoObservable, observableRef } from 'mobx'
 
 export class MayhemWindowSettings {
@@ -6,9 +7,11 @@ export class MayhemWindowSettings {
   opacity = 1
   enabled = true
   band: AramhexBand | 'all' = 'all'
+  shop: MayhemShopSettings = { tabs: [...MAYHEM_SHOP_TABS], defaultTab: 'items' }
+  shopPosition = { x: 0.98, y: 0.18 }
 
   constructor() {
-    makeAutoObservable(this)
+    makeAutoObservable(this, { shop: observableRef, shopPosition: observableRef })
   }
 }
 
@@ -22,9 +25,15 @@ export class MayhemWindowState {
   hovered = false
   ocrAvailable = true
   titles: string[] = []
+  shopOpen = false
+  owned: number[] = []
   clicked = -1
 
   constructor() {
-    makeAutoObservable(this, { titles: observableRef, trackedBounds: observableRef })
+    makeAutoObservable(this, {
+      titles: observableRef,
+      owned: observableRef,
+      trackedBounds: observableRef
+    })
   }
 }

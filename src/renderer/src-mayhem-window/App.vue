@@ -2,7 +2,20 @@
   <NConfigProvider :theme="darkTheme" abstract>
     <SetupInAppScope />
     <AkariResourceProvider :value="resources">
-      <div ref="panel" class="flex flex-col items-end gap-1.5 text-xs text-white">
+      <OfferCards v-if="cards.length" :cards="cards" />
+      <EquipmentPanel
+        v-if="store.shopOpen && !cards.length && store.settings.shop.tabs.length"
+        :shop="shop"
+        :owned="selection.ids"
+        :destiny="destiny"
+        :loading="loading"
+        @layout="updateShop"
+      />
+      <div
+        ref="panel"
+        class="details flex flex-col items-end gap-1.5 text-xs text-white"
+        :class="{ expanded, offering: cards.length }"
+      >
         <NButton
           v-if="store.hovered || expanded"
           size="small"
@@ -12,48 +25,30 @@
           {{ t(expanded ? 'collapseDetails' : 'mayhemDetails') }}
         </NButton>
         <div
-          v-if="offer.length || expanded || showDestiny"
+          v-if="expanded || (showDestiny && !store.shopOpen)"
           class="card box-border flex w-full flex-col gap-2 rounded-lg px-3 py-2"
         >
           <div class="flex items-center gap-2">
             <ChampionIcon :champion-id="store.championId" class="size-6 rounded-full" />
             <strong class="text-sm">{{ resources.champions.name(store.championId) }}</strong>
-            <span v-if="offer.length" class="ml-auto text-white/70">{{
-              t('mayhemRecommendations')
+            <span v-if="selection.ids.length" class="ml-auto truncate text-white/70">{{
+              selection.ids.map((id) => resources.augments.name(id)).join(' · ')
             }}</span>
           </div>
-          <div v-if="offer.length" class="flex flex-col gap-1">
+          <div v-if="expanded && cards.length" class="flex flex-col gap-1 text-white/70">
             <div
-              v-for="(slot, index) in cards"
-              :key="index"
-              class="flex items-center gap-1.5 rounded px-1.5 py-1"
-              :class="slot.id && slot.id === best ? 'bg-teal-300/15 text-teal-200' : 'bg-white/5'"
+              v-for="card in cards.filter(Boolean)"
+              :key="card?.id"
+              class="flex items-center gap-1.5"
             >
-              <span class="text-white/60">{{ t(`mayhemPositions.${index}`) }}</span>
-              <span class="min-w-0 flex-1 truncate">{{
-                slot.id ? resources.augments.name(slot.id) : t('mayhemUnknown')
-              }}</span>
-              <span v-if="slot.id && slot.id === best" class="text-[10px]">{{
-                t('mayhemRecommended')
-              }}</span>
-              <div class="flex flex-col items-end">
-                <div class="flex items-baseline gap-1.5 tabular-nums">
-                  <span v-if="slot.row?.games != null" class="text-[10px] text-white/70">{{
-                    t('mayhemGames', { count: slot.row.games })
-                  }}</span>
-                  <strong>{{
-                    slot.row?.winRate != null ? percent(slot.row.winRate) : slot.row?.rating || '—'
-                  }}</strong>
-                </div>
-                <span v-if="slot.row" class="text-[10px] text-white/70"
-                  >{{ t(`mayhemSource.${slot.row.source}`) }} ·
-                  {{ t(`mayhemTier.${slot.row.band ?? 'all'}`)
-                  }}<template v-if="slot.row.lowSample">
-                    · {{ t('mayhemLowSample') }}</template
-                  ></span
-                >
-              </div>
+              <template v-if="card">
+                <span class="mr-auto truncate">{{ resources.augments.name(card.id) }}</span>
+                <span v-if="card.games">{{ t('mayhemGames', { count: card.games }) }}</span>
+                <span v-if="card.source">{{ t(`mayhemSource.${card.source}`) }}</span>
+                <span>{{ t(`mayhemTier.${card.band ?? 'all'}`) }}</span>
+              </template>
             </div>
+            <span v-if="stages">{{ t('stageBasis') }}</span>
           </div>
           <section v-if="showDestiny" class="flex flex-col gap-1">
             <strong
@@ -146,14 +141,23 @@ import { useLeagueClientStore } from '@renderer-shared/shards/league-client/stor
 import { SetupInAppScope } from '@renderer-shared/shards/setup-in-app-scope/setup-in-app-scope-component'
 import { WindowManagerRenderer } from '@renderer-shared/shards/window-manager'
 import { useMayhemWindowStore } from '@renderer-shared/shards/window-manager/store'
-import { bestOffer } from '@secondary-window/activity/champion-bench/mayhem/augment-recommendations'
 import { useMayhemRecommendations } from '@secondary-window/activity/champion-bench/mayhem/useMayhemRecommendations'
+import type { MayhemShopBounds } from '@shared/shards/window-manager'
 import { useResizeObserver } from '@vueuse/core'
 import { useTranslation } from 'i18next-vue'
 import { NButton, NConfigProvider, darkTheme } from 'naive-ui'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
-import { DESTINY_ID, matchOffer } from './offer'
+import EquipmentPanel from './EquipmentPanel.vue'
+import OfferCards from './OfferCards.vue'
+import {
+  DESTINY_ID,
+  type Selection,
+  matchOffer,
+  readOwned,
+  recordChoice,
+  scoreOffer
+} from './offer'
 
 const { t } = useTranslation('renderer', { keyPrefix: 'activity.championBench' })
 const app = useAppCommonStore()
@@ -168,6 +172,9 @@ const panel = ref<HTMLElement>()
 const band = computed(() => (store.settings.band === 'all' ? null : store.settings.band))
 const {
   recommendations,
+  baselines,
+  stages,
+  shop,
   builds,
   skills,
   buildSource,
@@ -191,28 +198,47 @@ const catalog = computed(() => {
       .map((name) => ({ id: Number(item.augmentID), name }))
   )
   for (const item of Object.values(league.gameData.augments)) {
-    if (item.nameTRA) names.push({ id: item.id, name: item.nameTRA })
+    if (item.id >= 1000 && item.nameTRA) names.push({ id: item.id, name: item.nameTRA })
   }
   return names
 })
-const offer = computed(() => matchOffer(store.titles, catalog.value))
+const offer = computed(() => (store.shopOpen ? [] : matchOffer(store.titles, catalog.value)))
+const selection = shallowRef<Selection>({ ids: [], rounds: 0 })
 const cards = computed(() =>
-  offer.value.map((id) => ({ id, row: recommendations.value.find((row) => row.augmentId === id) }))
+  scoreOffer(
+    offer.value,
+    recommendations.value,
+    selection.value,
+    baselines.value,
+    stages.value,
+    resources.augments.rarities
+  )
 )
-const best = computed(() => bestOffer(offer.value, recommendations.value))
-const destinySelected = ref(false)
 const recentPick = ref(false)
+const destinySelected = computed(() => selection.value.ids.includes(DESTINY_ID))
 const showDestiny = computed(
   () =>
     offer.value.includes(DESTINY_ID) ||
     (destinySelected.value && (expanded.value || recentPick.value))
 )
 
-// Repeated OCR misses after a pick should not cancel the item preview timer.
-const destinySlot = computed(() => (offer.value.length ? offer.value.indexOf(DESTINY_ID) : null))
-watch(destinySlot, (current, previous, cleanup) => {
-  if (current !== null || store.clicked < 0 || previous !== store.clicked) return
-  destinySelected.value = true
+// A reroll updates the visible titles. Only commit a click after the offer closes.
+watch(offer, (current, previous) => {
+  const id = previous[store.clicked]
+  if (current.length || !id || store.shopOpen || selection.value.ids.includes(id)) return
+  selection.value = recordChoice(selection.value, id)
+})
+
+watch(
+  [() => store.owned, () => resources.augments.rarities],
+  ([owned, rarities]) => {
+    selection.value = readOwned(selection.value, owned, rarities)
+  },
+  { immediate: true }
+)
+
+watch(destinySelected, (selected, _, cleanup) => {
+  if (!selected) return
   recentPick.value = true
   const timeout = setTimeout(() => {
     recentPick.value = false
@@ -224,9 +250,9 @@ watch(destinySlot, (current, previous, cleanup) => {
 })
 
 watch(
-  [showDestiny, band, expanded],
-  ([show]) => {
-    if (show) void loadDestiny()
+  [showDestiny, band, expanded, destinySelected, () => store.shopOpen],
+  ([show, , , selected]) => {
+    if (show || selected) void loadDestiny()
   },
   { immediate: true }
 )
@@ -234,7 +260,13 @@ watch(
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`
 const sourceName = (source: string) =>
   source === 'opgg' ? t('mayhemAramReference') : t(`mayhemSource.${source}`)
-const layout = () => wm.mayhemWindow.layout(expanded.value, panel.value?.offsetHeight || 36)
+let shopBounds: MayhemShopBounds | null = null
+const layout = () =>
+  wm.mayhemWindow.layout(expanded.value, panel.value?.offsetHeight || 36, shopBounds)
+const updateShop = (bounds: MayhemShopBounds | null) => {
+  shopBounds = bounds
+  void layout()
+}
 useResizeObserver(panel, layout)
 watch(expanded, layout, { flush: 'post' })
 </script>
@@ -249,10 +281,22 @@ body,
   user-select: none;
   font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
 }
+.details {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 326px;
+}
+.details.expanded {
+  width: 376px;
+}
+.details.offering .card {
+  max-height: calc(30vh - 44px);
+}
 .card {
   background: rgb(16 23 35 / 95%);
   border: 1px solid rgb(164 200 220 / 28%);
-  max-height: 580px;
+  max-height: min(580px, calc(100vh - 52px));
   overflow-y: auto;
   scrollbar-width: thin;
 }

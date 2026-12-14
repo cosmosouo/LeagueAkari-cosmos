@@ -4,6 +4,7 @@
       type="button"
       class="group focus-visible:outline-la-link relative flex size-(--bench-icon-size) shrink-0 cursor-pointer appearance-none rounded-sm border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 enabled:hover:brightness-110 disabled:cursor-not-allowed"
       :aria-label="tooltip"
+      :class="{ 'bench-best': best }"
       :disabled="champion.availability !== 'available'"
       @click="emit('choose', true)"
       @contextmenu.prevent="champion.availability === 'available' && emit('choose', false)"
@@ -17,9 +18,10 @@
             : 'border-la-line/20 brightness-75 grayscale'
         "
       />
+      <span v-if="best" class="best-star" aria-hidden="true">★</span>
       <span
         v-if="champion.rank"
-        class="bg-la-text/90 text-la-card pointer-events-none absolute bottom-0 left-0 rounded-xs px-0.5 text-[9px] leading-3 font-bold tabular-nums"
+        class="rank bg-la-text/90 text-la-card pointer-events-none absolute bottom-0 left-0 rounded-xs px-0.5 text-[9px] leading-3 font-bold tabular-nums"
         aria-hidden="true"
       >
         #{{ champion.rank }}
@@ -46,7 +48,7 @@ import { computed } from 'vue'
 import BenchTooltip from './BenchTooltip.vue'
 import type { BenchChampionOption } from './types'
 
-const { champion } = defineProps<{ champion: BenchChampionOption }>()
+const { champion, best } = defineProps<{ champion: BenchChampionOption; best?: boolean }>()
 const emit = defineEmits<{ choose: [complete: boolean] }>()
 
 const resources = useAkariResourceProvider()
@@ -55,7 +57,7 @@ const { t } = useTranslation()
 const label = computed(() => {
   const name = resources.champions.name(champion.championId)
   if (champion.availability === 'available') {
-    return name
+    return best ? `${name} · ${t('activity.championBench.mayhemRecommended')}` : name
   }
 
   return t(`activity.championBench.${champion.availability}`, { name })
@@ -64,10 +66,18 @@ const label = computed(() => {
 const tooltip = computed(() => {
   if (!champion.rank || !champion.rankMode) return label.value
 
-  const rank = t('lanMobile.miniRank', {
-    rank: champion.rank,
-    mode: t(`opgg.filters.modes.${champion.rankMode}`)
-  })
+  const rank = champion.rankSource
+    ? [
+        t(`activity.championBench.mayhemSource.${champion.rankSource}`),
+        champion.grade,
+        `#${champion.rank}`
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : t('lanMobile.miniRank', {
+        rank: champion.rank,
+        mode: t(`opgg.filters.modes.${champion.rankMode}`)
+      })
 
   return t('lanMobile.miniRankTooltip', {
     champion: label.value,
@@ -75,3 +85,26 @@ const tooltip = computed(() => {
   })
 })
 </script>
+
+<style scoped>
+.bench-best {
+  box-shadow:
+    0 0 0 2px #f5c75b,
+    0 0 8px #ffba2770;
+}
+.best-star,
+.bench-best .rank {
+  color: #30210c;
+  background: #ffda76;
+}
+.best-star {
+  pointer-events: none;
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  font-size: 11px;
+  line-height: 13px;
+  padding-inline: 1px;
+  border-bottom-left-radius: 4px;
+}
+</style>

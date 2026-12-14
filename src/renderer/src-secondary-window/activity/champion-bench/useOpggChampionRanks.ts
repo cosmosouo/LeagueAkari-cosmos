@@ -20,12 +20,13 @@ export function useOpggChampionRanks() {
   let controller: AbortController | null = null
   let generation = 0
 
-  const mode = computed(
-    () =>
-      championDataModeForGameMode(
-        leagueClientStore.gameflow.session?.gameData.queue.gameMode ?? ''
-      ) as OpggChampionDataMode | null
-  )
+  const mode = computed(() => {
+    const session = leagueClientStore.gameflow.session
+    const queue = session?.gameData.queue
+    return championDataModeForGameMode(
+      session?.map?.gameMode === 'KIWI' || queue?.id === 2400 ? 'KIWI' : (queue?.gameMode ?? '')
+    ) as OpggChampionDataMode | null
+  })
 
   const query = computed<OpggChampionDataQuery | null>(() => {
     if (

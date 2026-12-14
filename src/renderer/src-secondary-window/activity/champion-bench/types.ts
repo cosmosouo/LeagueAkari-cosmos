@@ -5,4 +5,6 @@ export interface BenchChampionOption {
   availability: 'available' | 'waiting' | 'locked'
   rank?: number
   rankMode?: OpggChampionDataMode
+  grade?: string
+  rankSource?: 'qq101' | 'aramhex'
 }

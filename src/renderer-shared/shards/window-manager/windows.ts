@@ -1,4 +1,8 @@
-import type { SecondaryWindowAutoShowStage } from '@shared/shards/window-manager'
+import type {
+  MayhemShopBounds,
+  MayhemShopSettings,
+  SecondaryWindowAutoShowStage
+} from '@shared/shards/window-manager'
 
 import { BaseAkariWindowRenderer } from './base-akari-window'
 import {
@@ -136,8 +140,16 @@ export class AkariMayhemWindow extends BaseAkariWindowRenderer<
     return this._context.setting.set(MAYHEM_WINDOW_MAIN_NAMESPACE, 'band', value)
   }
 
-  layout(expanded: boolean, height: number) {
-    return this._context.ipc.call(MAYHEM_WINDOW_MAIN_NAMESPACE, 'layout', expanded, height)
+  setShop(value: MayhemShopSettings) {
+    return this._context.setting.set(MAYHEM_WINDOW_MAIN_NAMESPACE, 'shop', value)
+  }
+
+  setShopPosition(value: { x: number; y: number }) {
+    return this._context.setting.set(MAYHEM_WINDOW_MAIN_NAMESPACE, 'shopPosition', value)
+  }
+
+  layout(expanded: boolean, height: number, shop: MayhemShopBounds | null) {
+    return this._context.ipc.call(MAYHEM_WINDOW_MAIN_NAMESPACE, 'layout', expanded, height, shop)
   }
 }
 

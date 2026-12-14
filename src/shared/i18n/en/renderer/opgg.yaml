@@ -2,7 +2,7 @@ opgg:
   automation:
     currentGame: 'Current game'
     enabled: 'Automatically apply recommended runes, summoner spells and item sets'
-    description: 'Apply recommendations from the default source on lock-in while this window is open. Saved rune and spell presets take priority. Mayhem uses standard ARAM spells from OP.GG when enabled.'
+    description: 'Apply recommendations on lock-in while this window is open. Saved presets take priority over the default source. Enable OP.GG for standard ARAM spells and, when the mode allows them, runes in Mayhem.'
     preferences: 'Current-game query defaults'
     preferencesDescription: 'Use the current mode and lane with the latest patch. Changing preferences refreshes recommendations and keeps applied settings.'
     retryApply: 'Retry application'
@@ -14,6 +14,7 @@ opgg:
       idle: 'Refresh to load recommendations'
       missing-position: 'Waiting for lane information to apply recommendations'
       unsupported-mode: 'This mode does not support automatic recommendations'
+      mayhemRunesDisabled: 'Standard runes are disabled this match. Choose augments in game.'
       source-unavailable: 'Automatic recommendations require an available default source'
       preset: 'Saved presets take priority. Other settings use online recommendations.'
       paused: 'Window hidden; automatic application paused'

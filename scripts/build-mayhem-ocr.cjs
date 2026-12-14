@@ -13,6 +13,7 @@ if (process.platform === 'win32') {
     [
       '/nologo',
       '/optimize+',
+      '/codepage:65001',
       '/platform:x64',
       `/out:${path.join(output, 'MayhemOcr.exe')}`,
       ...[
@@ -25,7 +26,8 @@ if (process.platform === 'win32') {
       ...['Foundation', 'Media', 'Graphics', 'Storage', 'Globalization'].map(
         (name) => `/reference:${path.join(metadata, 'Windows.' + name + '.winmd')}`
       ),
-      path.resolve('native/mayhem/MayhemOcr.cs')
+      path.resolve('native/mayhem/MayhemOcr.cs'),
+      path.resolve('native/mayhem/HudIcons.cs')
     ],
     { stdio: 'inherit', windowsHide: true }
   )

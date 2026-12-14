@@ -5,6 +5,21 @@ export type BackgroundMaterialSetting = 'none' | 'system'
 export const SECONDARY_WINDOW_AUTO_SHOW_STAGES = ['lobby', 'champ-select', 'in-game'] as const
 export type SecondaryWindowAutoShowStage = (typeof SECONDARY_WINDOW_AUTO_SHOW_STAGES)[number]
 
+export const MAYHEM_SHOP_TABS = ['starting', 'items', 'boots', 'core'] as const
+export type MayhemShopTab = (typeof MAYHEM_SHOP_TABS)[number]
+export interface MayhemShopSettings {
+  tabs: MayhemShopTab[]
+  defaultTab: MayhemShopTab
+}
+
+export interface MayhemShopBounds {
+  x: number
+  y: number
+  width: number
+  height: number
+  dragging: boolean
+}
+
 export type DownloadTaskState = 'progressing' | 'completed' | 'interrupted' | 'cancelled'
 
 export interface DownloadTask {

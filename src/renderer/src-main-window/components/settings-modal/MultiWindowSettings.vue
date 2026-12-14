@@ -122,6 +122,34 @@
             @update:value="(value) => wm.mayhemWindow.setEnabled(value)"
           />
         </SettingsRow>
+        <SettingsRow :label="t('activity.championBench.shopTabs')" :label-width="160">
+          <NCheckboxGroup :value="mayhem.settings.shop.tabs" @update:value="setShopTabs">
+            <div class="flex flex-wrap gap-3">
+              <NCheckbox
+                v-for="tab in MAYHEM_SHOP_TABS"
+                :key="tab"
+                :value="tab"
+                :label="t(`activity.championBench.shop.${tab}`)"
+              />
+            </div>
+          </NCheckboxGroup>
+        </SettingsRow>
+        <SettingsRow
+          v-if="mayhem.settings.shop.tabs.length"
+          :label="t('activity.championBench.defaultShopTab')"
+          :label-width="160"
+        >
+          <NRadioGroup :value="mayhem.settings.shop.defaultTab" @update:value="setDefaultShopTab">
+            <div class="flex flex-wrap gap-3">
+              <NRadio
+                v-for="tab in mayhem.settings.shop.tabs"
+                :key="tab"
+                :value="tab"
+                :label="t(`activity.championBench.shop.${tab}`)"
+              />
+            </div>
+          </NRadioGroup>
+        </SettingsRow>
       </SettingsSection>
       <SettingsSection setting-id="multi-window.lan-mobile" :title="t('lanMobile.title')">
         <LanMobileSettings />
@@ -297,7 +325,7 @@ import {
   useSecondaryWindowStore
 } from '@renderer-shared/shards/window-manager/store'
 import { Window24Filled as Window24FilledIcon } from '@vicons/fluent'
-import { SECONDARY_WINDOW_AUTO_SHOW_STAGES } from '@shared/shards/window-manager'
+import { MAYHEM_SHOP_TABS, SECONDARY_WINDOW_AUTO_SHOW_STAGES } from '@shared/shards/window-manager'
 import { TranslationComponent, useTranslation } from 'i18next-vue'
 import {
   NButton,
@@ -321,6 +349,21 @@ const ctws = useCdTimerWindowStore()
 const mayhem = useMayhemWindowStore()
 
 const wm = useInstance(WindowManagerRenderer)
+
+const setShopTabs = (values: (string | number)[]) => {
+  const tabs = MAYHEM_SHOP_TABS.filter((tab) => values.includes(tab))
+  const { defaultTab } = mayhem.settings.shop
+  void wm.mayhemWindow.setShop({
+    tabs,
+    defaultTab: tabs.includes(defaultTab) ? defaultTab : (tabs[0] ?? 'items')
+  })
+}
+
+const setDefaultShopTab = (value: string | number | boolean) => {
+  const tabs = mayhem.settings.shop.tabs
+  const defaultTab = tabs.find((tab) => tab === value)
+  if (defaultTab) void wm.mayhemWindow.setShop({ tabs, defaultTab })
+}
 
 const setAutoShowStages = (values: (string | number)[]) => {
   return wm.secondaryWindow.setAutoShowStages(

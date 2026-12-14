@@ -42,7 +42,7 @@ activity:
       decline: '{time}后拒绝交换'
   championBench:
     overlay: 对局浮窗
-    overlayDescription: 在前台游戏窗口本地识别海克斯标题并自动推荐。鼠标移至右上角查看出装和加点。需要 Windows 中文 OCR，支持窗口化和无边框模式。
+    overlayDescription: 本地识别前台游戏窗口中的强化卡片、已选图标和商店。移至右上角查看出装和加点。需要 Windows 中文 OCR，支持窗口化和无边框模式。
     mayhemDetails: 出装与加点
     collapseDetails: 收起
     ocrUnavailable: 缺少 Windows OCR 语言包
@@ -50,9 +50,25 @@ activity:
     mayhemLoading: 正在加载推荐…
     mayhemNoItems: 暂无可用装备样本
     mayhemGrade: '英雄评级 {{grade}}'
-    mayhemRecommended: 推荐
+    mayhemRecommended: 推荐首选
+    reroll: 建议重随
+    synergy: 联动组合
+    stageBasis: 轮次修正及组合胜率 · ARAMKit 全体样本
+    win: 胜率
+    pick: 选取率
+    round: 第 {{round}} 轮
+    shopTabs: 商店展示页签
+    defaultShopTab: 默认页签
+    shop:
+      starting: 出门装
+      items: 热门装备
+      boots: 鞋子
+      core: 核心组合
+    dragShop: Ctrl + 左键拖动
+    matchedEquipment: 根据已选海克斯推荐
+    heroItemRate: 英雄装备胜率
+    noMatchedEquipment: 暂无匹配已选强化的装备数据
     mayhemAramReference: OP.GG 普通大乱斗参考
-    mayhemPositions: [左, 中, 右]
     mayhemRetry: 重试
     mayhemTeamStats: 海克斯大乱斗队伍胜率
     mayhemRank: 第 {{rank}} 名
@@ -76,6 +92,7 @@ activity:
       opgg: OP.GG
       qq101: QQ101
       aramhex: AramHex
+      aramkit: ARAMKit
     mayhemLowSample: 样本偏少
     mayhemYou: 你
     title: 英雄选择台

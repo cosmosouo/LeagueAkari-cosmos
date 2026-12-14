@@ -1,3 +1,4 @@
+import { MAYHEM_SHOP_TABS, type MayhemShopBounds } from '@shared/shards/window-manager'
 import { app, screen } from 'electron'
 import { compareShallow, runInAction } from 'mobx'
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
@@ -17,9 +18,19 @@ const observation = z.union([
     height: z.number(),
     ocr: z.boolean()
   }),
-  z.object({ titles: z.array(z.string().nullable()).length(3) }),
-  z.object({ clicked: z.number().int().min(-1).max(2) })
+  z.object({ titles: z.array(z.string().nullable()).min(3).max(4) }),
+  z.object({ clicked: z.number().int().min(-1).max(3) }),
+  z.object({ shopOpen: z.boolean() }),
+  z.object({ owned: z.array(z.number().int().positive()).max(8) })
 ])
+
+const shopBounds = z.object({
+  x: z.number().finite(),
+  y: z.number().finite(),
+  width: z.number().positive().max(700),
+  height: z.number().positive(),
+  dragging: z.boolean()
+})
 
 export class AkariMayhemWindow extends BaseAkariWindow<MayhemWindowState, MayhemWindowSettings> {
   private _helper: ChildProcessWithoutNullStreams | null = null
@@ -27,6 +38,7 @@ export class AkariMayhemWindow extends BaseAkariWindow<MayhemWindowState, Mayhem
   private _area: Electron.Rectangle | null = null
   private _expanded = false
   private _height = 40
+  private _shop: MayhemShopBounds | null = null
   private _lastSelection: { gameId: number; championId: number } | null = null
 
   constructor(context: WindowManagerMainContext) {
@@ -39,7 +51,23 @@ export class AkariMayhemWindow extends BaseAkariWindow<MayhemWindowState, Mayhem
       htmlEntry: 'mayhem-window.html',
       settingSchema: {
         enabled: { default: settings.enabled, schema: z.boolean() },
-        band: { default: settings.band, schema: z.enum(['all', 'casual', 'mid', 'high']) }
+        band: { default: settings.band, schema: z.enum(['all', 'casual', 'mid', 'high']) },
+        shop: {
+          default: settings.shop,
+          schema: z
+            .object({
+              tabs: z.array(z.enum(MAYHEM_SHOP_TABS)).max(4),
+              defaultTab: z.enum(MAYHEM_SHOP_TABS)
+            })
+            .refine(
+              ({ tabs, defaultTab }) =>
+                !tabs.length || (tabs.includes(defaultTab) && new Set(tabs).size === tabs.length)
+            )
+        },
+        shopPosition: {
+          default: settings.shopPosition,
+          schema: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })
+        }
       },
       browserWindowOptions: {
         show: false,
@@ -57,23 +85,36 @@ export class AkariMayhemWindow extends BaseAkariWindow<MayhemWindowState, Mayhem
   }
 
   protected override getSettingPropKeys() {
-    return ['enabled', 'band'] as const
+    return ['enabled', 'band', 'shop', 'shopPosition'] as const
   }
 
   protected override getStatePropKeys() {
-    return ['championId', 'hovered', 'titles', 'clicked', 'ocrAvailable'] as const
+    return [
+      'championId',
+      'hovered',
+      'titles',
+      'clicked',
+      'ocrAvailable',
+      'shopOpen',
+      'owned'
+    ] as const
   }
 
   override async onInit() {
     await super.onInit()
     if (process.platform !== 'win32') return
 
-    this._ipc.onCall(this._namespace, 'layout', (event, expanded: boolean, height: number) => {
-      if (event.sender !== this._window?.webContents || !Number.isFinite(height)) return
-      this._expanded = expanded === true
-      this._height = Math.max(36, Math.min(620, Math.ceil(height)))
-      this._position()
-    })
+    this._ipc.onCall(
+      this._namespace,
+      'layout',
+      (event, expanded: boolean, height: number, shop: unknown) => {
+        if (event.sender !== this._window?.webContents || !Number.isFinite(height)) return
+        this._expanded = expanded === true
+        this._height = Math.max(36, Math.min(620, Math.ceil(height)))
+        this._shop = shopBounds.safeParse(shop).data ?? null
+        this._position()
+      }
+    )
 
     const data = this._leagueClient.data
     this._mobxUtils.reaction(
@@ -98,7 +139,9 @@ export class AkariMayhemWindow extends BaseAkariWindow<MayhemWindowState, Mayhem
           !this._leagueClient.state.isConnected ||
           phase !== 'InProgress' ||
           !session ||
-          (session.gameData.queue.gameMode !== 'KIWI' && session.map?.gameMode !== 'KIWI')
+          (session.gameData.queue.gameMode !== 'KIWI' &&
+            session.map?.gameMode !== 'KIWI' &&
+            session.gameData.queue.id !== 2400)
         )
           return null
 
@@ -137,6 +180,10 @@ export class AkariMayhemWindow extends BaseAkariWindow<MayhemWindowState, Mayhem
       : path.join(app.getAppPath(), 'native/mayhem/build/MayhemOcr.exe')
     const helper = spawn(executable, [], { windowsHide: true })
     this._helper = helper
+    helper.stdin.on('error', () => {
+      /* The helper may exit while local icons are loading. */
+    })
+    void this._loadIcons(helper)
     const lines = createInterface({ input: helper.stdout })
     lines.on('line', (line) => {
       if (helper !== this._helper) return
@@ -147,12 +194,17 @@ export class AkariMayhemWindow extends BaseAkariWindow<MayhemWindowState, Mayhem
             this.state.titles = message.titles.map((text) => text ?? '')
           } else if ('clicked' in message) {
             this.state.clicked = message.clicked
+          } else if ('shopOpen' in message) {
+            this.state.shopOpen = message.shopOpen
+          } else if ('owned' in message) {
+            this.state.owned = message.owned
           } else {
             this.state.ocrAvailable = message.ocr
+            this.state.clicked = -1
+            this.state.titles = []
+            this.state.shopOpen = false
             this._area = message.width ? screen.screenToDipRect(null, message) : null
             if (!this._area) {
-              this.state.titles = []
-              this.state.clicked = -1
               this.hide()
             }
           }
@@ -172,6 +224,27 @@ export class AkariMayhemWindow extends BaseAkariWindow<MayhemWindowState, Mayhem
     })
   }
 
+  // Only local client icons are sent to the matcher. It returns stable HUD IDs, never pixels.
+  private async _loadIcons(helper: ChildProcessWithoutNullStreams) {
+    const icons = Object.values(this._leagueClient.data.gameData.augments).filter(
+      (entry) =>
+        entry.id >= 1000 && entry.augmentSmallIconPath?.startsWith('/lol-game-data/assets/')
+    )
+    for (let offset = 0; offset < icons.length && this._helper === helper; offset += 4) {
+      await Promise.allSettled(
+        icons.slice(offset, offset + 4).map(async (icon) => {
+          const { data } = await this._leagueClient.http.get<Buffer>(icon.augmentSmallIconPath, {
+            responseType: 'arraybuffer',
+            maxContentLength: 128 * 1024
+          })
+          if (this._helper === helper && helper.stdin.writable) {
+            helper.stdin.write(`${icon.id} ${data.toString('base64')}\n`)
+          }
+        })
+      )
+    }
+  }
+
   private _position() {
     const area = this._area
     const overlay = this._window
@@ -186,23 +259,30 @@ export class AkariMayhemWindow extends BaseAkariWindow<MayhemWindowState, Mayhem
         this.state.hovered = hovered
       })
 
-    const width = this._expanded ? 376 : 326
     const height = Math.min(this._height, area.height - 12)
-    const bounds = { x: right - width - 6, y: area.y + 6, width, height }
-    if (!compareShallow(overlay.getBounds(), bounds)) overlay.setBounds(bounds)
+    const top = area.y + 6
+    if (!compareShallow(overlay.getBounds(), area)) overlay.setBounds(area)
     const overDetails =
       this._expanded &&
-      cursor.x >= bounds.x &&
+      cursor.x >= right - 382 &&
       cursor.x < right - 6 &&
-      cursor.y >= bounds.y &&
-      cursor.y < bounds.y + height
+      cursor.y >= top &&
+      cursor.y < top + height
     const overButton =
       hovered &&
-      cursor.y >= bounds.y &&
-      cursor.y < bounds.y + 30 &&
-      cursor.x >= right - 116 &&
+      cursor.y >= top &&
+      cursor.y < top + 30 &&
+      cursor.x >= right - 132 &&
       cursor.x < right - 6
-    overlay.setIgnoreMouseEvents(!(overButton || overDetails))
+    const shop = this.state.shopOpen && this._shop
+    const overShop =
+      shop &&
+      (shop.dragging ||
+        (cursor.x >= area.x + shop.x &&
+          cursor.x < area.x + shop.x + shop.width &&
+          cursor.y >= area.y + shop.y &&
+          cursor.y < area.y + shop.y + shop.height))
+    overlay.setIgnoreMouseEvents(!(overButton || overDetails || overShop))
     if (!this.state.show) this.show(true)
   }
 
@@ -212,6 +292,7 @@ export class AkariMayhemWindow extends BaseAkariWindow<MayhemWindowState, Mayhem
     this._helper?.kill()
     this._helper = null
     this._area = null
+    this._shop = null
     this._expanded = false
     this._height = 40
     this.close(true)
@@ -219,6 +300,8 @@ export class AkariMayhemWindow extends BaseAkariWindow<MayhemWindowState, Mayhem
       this.state.championId = 0
       this.state.hovered = false
       this.state.titles = []
+      this.state.shopOpen = false
+      this.state.owned = []
       this.state.clicked = -1
     })
   }

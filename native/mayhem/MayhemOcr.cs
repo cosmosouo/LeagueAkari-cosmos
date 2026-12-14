@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -13,8 +14,7 @@ using Windows.Media.Ocr;
 using Windows.Storage.Streams;
 using Point = System.Drawing.Point;
 
-// Only runs while a Mayhem match is in progress. Only the three title strips
-// are processed locally. No frames or OCR logs are written to disk.
+// Process the foreground game's card titles, shop header and HUD locally.
 internal static class MayhemOcr
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -54,14 +54,13 @@ internal static class MayhemOcr
         return new Rectangle(origin.X, origin.Y, rect.Right, rect.Bottom);
     }
 
-    private static int Center(Rectangle area, int slot)
+    private static int Center(Rectangle area, int slot, int count)
     {
-        return area.Left + area.Width / 2 + (int)Math.Round((slot - 1) * area.Height * 0.342);
+        return area.Left + area.Width / 2 + (int)Math.Round((slot - (count - 1) / 2.0) * area.Height * 0.342);
     }
 
-    private static string[] Recognize(Bitmap image, OcrEngine engine)
+    private static OcrResult Recognize(Bitmap image, OcrEngine engine)
     {
-        var titles = new string[3];
         var bitmap = image.LockBits(new Rectangle(0, 0, image.Width, image.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         var bytes = new byte[bitmap.Stride * bitmap.Height];
         Marshal.Copy(bitmap.Scan0, bytes, 0, bytes.Length);
@@ -82,37 +81,173 @@ internal static class MayhemOcr
                 var operation = engine.RecognizeAsync(input);
                 while (operation.Status == AsyncStatus.Started) Thread.Sleep(5);
                 var result = operation.GetResults();
-                foreach (var line in result.Lines)
-                {
-                    foreach (var word in line.Words)
-                    {
-                        var box = word.BoundingRect;
-                        int slot = (int)((box.Y + box.Height / 2) / (image.Height / 3));
-                        if (slot >= 0 && slot < 3) titles[slot] += word.Text;
-                    }
-                }
                 operation.Close();
+                return result;
             }
         }
-        return titles;
     }
 
-    private static string[] Scan(Rectangle area, OcrEngine engine)
+    private static string[] ScanTitles(Bitmap strip, int gameHeight, OcrEngine engine)
     {
-        int width = (int)(area.Height * 0.306);
-        int height = (int)(area.Height * 0.056);
-        using (var strip = new Bitmap(width, height))
-        using (var page = new Bitmap(392, 288))
-        using (var capture = Graphics.FromImage(strip))
+        // Both layouts come from one frame so a reroll cannot mix adjacent cards.
+        var frame = new Rectangle(0, 0, strip.Width, gameHeight);
+        int width = (int)(gameHeight * 0.306);
+        using (var page = new Bitmap(392, 96 * 7))
         using (var target = Graphics.FromImage(page))
         {
             target.Clear(Color.Black);
-            for (int slot = 0; slot < 3; slot++)
+            int row = 0;
+            for (int count = 3; count <= 4; count++)
+            for (int slot = 0; slot < count; slot++)
             {
-                capture.CopyFromScreen(Center(area, slot) - width / 2, area.Top + (int)(area.Height * 0.382), 0, 0, strip.Size);
-                target.DrawImage(strip, 0, slot * 96 + 12, 392, 72);
+                int x = Center(frame, slot, count) - width / 2;
+                target.DrawImage(strip, new Rectangle(0, row++ * 96 + 12, 392, 72), x, 0, width, strip.Height, GraphicsUnit.Pixel);
             }
-            return Recognize(page, engine);
+            var titles = new string[7];
+            var lines = Recognize(page, engine).Lines.SelectMany(line => line.Words)
+                .GroupBy(word => (int)((word.BoundingRect.Y + word.BoundingRect.Height / 2) / 96));
+            foreach (var line in lines)
+            {
+                // The wrong layout contains only fragments at either edge of each row.
+                if (line.Key >= titles.Length || !line.Any(word => word.BoundingRect.Left < 240 && word.BoundingRect.Right > 152)) continue;
+                titles[line.Key] = String.Concat(line.OrderBy(word => word.BoundingRect.X).Select(word => word.Text));
+            }
+            var three = titles.Take(3).ToArray();
+            var four = titles.Skip(3).ToArray();
+            return CountTitles(four) > CountTitles(three) ? four : three;
+        }
+    }
+
+    private static int CountTitles(string[] titles)
+    {
+        return titles.Count(title => title != null && title.Length >= 2);
+    }
+
+    private sealed class Offer
+    {
+        public IntPtr Window;
+        public Rectangle Area;
+        public int Count;
+    }
+
+    private static volatile Offer activeOffer;
+
+    private static int ClickedSlot(Rectangle area, int count, Point cursor)
+    {
+        if (cursor.Y <= area.Top + area.Height * 0.17 || cursor.Y >= area.Top + area.Height * 0.66) return -1;
+        for (int slot = 0; slot < count; slot++)
+            if (Math.Abs(cursor.X - Center(area, slot, count)) < area.Height * 0.15) return slot;
+        return -1;
+    }
+
+    // OCR can take longer than a mouse press. Only sample while cards are visible.
+    private static void WatchChoice()
+    {
+        var lastPick = new Stopwatch();
+        bool down = false;
+        while (true)
+        {
+            var offer = activeOffer;
+            if (lastPick.ElapsedMilliseconds > 2000)
+            {
+                Console.WriteLine("{\"clicked\":-1}");
+                lastPick.Reset();
+            }
+            if (offer == null || GetForegroundWindow() != offer.Window)
+            {
+                down = false;
+                Thread.Sleep(40);
+                continue;
+            }
+            Point cursor;
+            bool pressed = GetAsyncKeyState(1) < 0;
+            if (pressed && !down && GetCursorPos(out cursor))
+            {
+                int slot = ClickedSlot(offer.Area, offer.Count, cursor);
+                if (slot >= 0 && offer == activeOffer)
+                {
+                    Console.WriteLine("{{\"clicked\":{0}}}", slot);
+                    lastPick.Restart();
+                }
+            }
+            down = pressed;
+            Thread.Sleep(12);
+        }
+    }
+
+    private static bool ShopVisible(Bitmap header, OcrEngine engine)
+    {
+        string text = String.Concat(Recognize(header, engine).Text.Where(Char.IsLetter)).ToLowerInvariant();
+        var labels = new[] { "推荐", "所有物品", "所有装备", "装备方案", "装备套装", "道具套装", "可合成", "點擊進行搜尋", "推薦", "裝備方案", "recommended", "allitems", "itemsets", "buildsinto" };
+        return labels.Count(label => text.Contains(label)) >= 2;
+    }
+
+    private static Bitmap Capture(Rectangle area, double top, double height, double width)
+    {
+        int w = Math.Min(area.Width, (int)(area.Height * width));
+        var strip = new Bitmap(w, (int)(area.Height * height));
+        using (var graphics = Graphics.FromImage(strip))
+            graphics.CopyFromScreen(area.Left + (area.Width - w) / 2, area.Top + (int)(area.Height * top), 0, 0, strip.Size);
+        return strip;
+    }
+
+    private static void ReadIcons()
+    {
+        string line;
+        while ((line = Console.ReadLine()) != null)
+        {
+            var parts = line.Split(' ');
+            int id;
+            if (parts.Length != 2 || !Int32.TryParse(parts[0], out id)) continue;
+            try
+            {
+                using (var stream = new MemoryStream(Convert.FromBase64String(parts[1])))
+                using (var icon = new Bitmap(stream)) HudIcons.Add(id, icon);
+            }
+            catch (ArgumentException) { }
+        }
+        Environment.Exit(0);
+    }
+
+    private static void SelfTest(OcrEngine engine, string[] args)
+    {
+        if (engine == null) throw new InvalidOperationException("No Windows OCR language installed");
+        var names = new[] { "命运之武器", "秘术冲拳", "双刀流", "虚幻武器" };
+        using (var font = new Font("Microsoft YaHei", 20, FontStyle.Bold))
+        using (var format = new StringFormat { Alignment = StringAlignment.Center })
+        using (var strip = new Bitmap(1440, 60))
+        using (var graphics = Graphics.FromImage(strip))
+        {
+            foreach (int count in new[] { 3, 4, 4, 3 })
+            {
+                graphics.Clear(Color.Black);
+                for (int slot = 0; slot < count; slot++)
+                    graphics.DrawString(names[slot], font, Brushes.White, Center(new Rectangle(0, 0, 1440, 1080), slot, count), 10, format);
+                var titles = ScanTitles(strip, 1080, engine);
+                Console.WriteLine(Json.Serialize(titles));
+                if (titles.Length != count || CountTitles(titles) != count) throw new InvalidOperationException("Bad card layout");
+                var area = new Rectangle(-1440, 48, 1440, 1080);
+                for (int slot = 0; slot < count; slot++)
+                {
+                    int x = Center(area, slot, count);
+                    if (ClickedSlot(area, count, new Point(x, 500)) != slot || ClickedSlot(area, count, new Point(x, 820)) != -1)
+                        throw new InvalidOperationException("Bad card hit test");
+                }
+            }
+            graphics.Clear(Color.Black);
+            for (int slot = 0; slot < 4; slot += 3)
+                graphics.DrawString(names[slot], font, Brushes.White, Center(new Rectangle(0, 0, 1440, 1080), slot, 4), 10, format);
+            var partial = ScanTitles(strip, 1080, engine);
+            if (partial.Length != 4 || partial[0] == null || partial[3] == null || CountTitles(partial) != 2)
+                throw new InvalidOperationException("Partial four-card layout lost a column");
+            Console.WriteLine("Partial four-card layout and click positions passed");
+            graphics.Clear(Color.Black);
+            graphics.DrawString("推荐      所有物品      装备方案       可合成", font, Brushes.White, 20, 10);
+            if (!ShopVisible(strip, engine)) throw new InvalidOperationException("Shop not detected");
+            graphics.Clear(Color.Black);
+            if (ShopVisible(strip, engine)) throw new InvalidOperationException("Unexpected shop");
+            Console.WriteLine("Shop open / closed passed");
+            if (args.Length > 1) HudIcons.Test(args[1]);
         }
     }
 
@@ -121,28 +256,21 @@ internal static class MayhemOcr
         Console.OutputEncoding = new UTF8Encoding(false);
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         var engine = CreateEngine();
-        if (args.Length == 1 && args[0] == "--self-test")
+        if (args.Length >= 1 && args[0] == "--self-test")
         {
-            if (engine == null) throw new InvalidOperationException("No Windows OCR language installed");
-            using (var page = new Bitmap(392, 288))
-            using (var graphics = Graphics.FromImage(page))
-            using (var font = new Font("Microsoft YaHei", 24, FontStyle.Bold))
-            {
-                graphics.Clear(Color.Black);
-                var names = new[] { "\u547d\u8fd0\u4e4b\u6b66\u5668", "\u79d8\u672f\u51b2\u62f3", "\u53cc\u5200\u6d41" };
-                for (int slot = 0; slot < 3; slot++) graphics.DrawString(names[slot], font, Brushes.White, 32, slot * 96 + 25);
-                Console.WriteLine(Json.Serialize(Recognize(page, engine)));
-            }
+            SelfTest(engine, args);
             return;
         }
 
         // Electron owns this pipe. Closing it also terminates an orphaned helper.
-        new Thread(() => { Console.ReadLine(); Environment.Exit(0); }) { IsBackground = true }.Start();
+        new Thread(ReadIcons) { IsBackground = true }.Start();
+        new Thread(WatchChoice) { IsBackground = true }.Start();
         var clock = Stopwatch.StartNew();
-        var lastPick = new Stopwatch();
         var previous = Rectangle.Empty;
         var lastTitles = new string[3];
-        bool down = false;
+        var lastIcons = new int[0];
+        var stableIcons = new int[0];
+        bool shop = false;
         while (true)
         {
             try
@@ -151,37 +279,48 @@ internal static class MayhemOcr
                 var area = GameArea(window);
                 if (area != previous)
                 {
+                    activeOffer = null;
                     Console.WriteLine(Json.Serialize(new { x = area.X, y = area.Y, width = area.Width, height = area.Height, ocr = engine != null }));
                     previous = area;
                     lastTitles = new string[3];
+                    lastIcons = new int[0];
+                    shop = false;
                     clock.Restart();
                 }
                 if (area.IsEmpty || engine == null) { Thread.Sleep(200); continue; }
 
-                Point cursor;
-                if (lastPick.ElapsedMilliseconds > 2000)
+                if (clock.ElapsedMilliseconds >= 420)
                 {
-                    Console.WriteLine(Json.Serialize(new { clicked = -1 }));
-                    lastPick.Reset();
-                }
-                bool pressed = GetAsyncKeyState(1) < 0;
-                if (pressed && !down && lastTitles.Count(title => !String.IsNullOrEmpty(title)) >= 2 && GetCursorPos(out cursor) && cursor.Y > area.Top + area.Height * 0.22 && cursor.Y < area.Top + area.Height * 0.72)
-                {
-                    for (int slot = 0; slot < 3; slot++)
-                        if (Math.Abs(cursor.X - Center(area, slot)) < area.Height * 0.15)
-                        {
-                            Console.WriteLine(Json.Serialize(new { clicked = slot }));
-                            lastPick.Restart();
-                        }
-                }
-                down = pressed;
-                if (clock.ElapsedMilliseconds >= 650)
-                {
-                    var titles = Scan(area, engine);
+                    string[] titles;
+                    using (var strip = Capture(area, 0.382, 0.056, 1.34)) titles = ScanTitles(strip, area.Height, engine);
+                    if (GetForegroundWindow() != window) continue;
+                    bool visible;
+                    using (var header = Capture(area, 0.025, 0.275, 1.6))
+                    using (var scaled = new Bitmap(header, Math.Min(1600, header.Width), Math.Max(1, header.Height * Math.Min(1600, header.Width) / header.Width)))
+                        visible = ShopVisible(scaled, engine);
+                    if (GetForegroundWindow() != window) continue;
+                    if (visible != shop) Console.WriteLine(Json.Serialize(new { shopOpen = visible }));
+                    shop = visible;
+                    if (shop) titles = new string[3];
                     if (GetForegroundWindow() == window && !titles.SequenceEqual(lastTitles))
                     {
+                        activeOffer = null;
                         Console.WriteLine(Json.Serialize(new { titles }));
                         lastTitles = titles;
+                        if (CountTitles(titles) >= 2)
+                            activeOffer = new Offer { Window = window, Area = area, Count = titles.Length };
+                    }
+                    if (!shop && HudIcons.Ready)
+                    {
+                        int[] icons;
+                        using (var hud = Capture(area, 0.765, 0.235, 1.15)) icons = HudIcons.Match(hud, area.Height);
+                        if (GetForegroundWindow() != window) continue;
+                        if (icons.Length > 0 && icons.SequenceEqual(lastIcons) && !icons.SequenceEqual(stableIcons))
+                        {
+                            stableIcons = icons;
+                            Console.WriteLine(Json.Serialize(new { owned = icons }));
+                        }
+                        lastIcons = icons;
                     }
                     clock.Restart();
                 }

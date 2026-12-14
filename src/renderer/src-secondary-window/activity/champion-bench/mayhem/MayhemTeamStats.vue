@@ -86,13 +86,18 @@ import { NSelect } from 'naive-ui'
 import { computed } from 'vue'
 
 import MayhemRecommendations from './MayhemRecommendations.vue'
-import { useQq101MayhemStats } from './useQq101MayhemStats'
+import type { MayhemChampionStats } from './useQq101MayhemStats'
 
 const { t } = useTranslation()
 const resources = useAkariResourceProvider()
 const leagueClient = useLeagueClientStore()
 const wm = useInstance(WindowManagerRenderer)
-const { team, stats, enabled, selectedBand } = useQq101MayhemStats()
+defineProps<{
+  team: { cellId: number; championId: number; isLocal: boolean }[]
+  stats: Record<number, MayhemChampionStats>
+  enabled: boolean
+  selectedBand: 'all' | 'casual' | 'mid' | 'high'
+}>()
 const bandOptions = computed(() => [
   { label: t('activity.championBench.mayhemTier.all'), value: 'all' },
   { label: t('activity.championBench.mayhemTier.casual'), value: 'casual' },

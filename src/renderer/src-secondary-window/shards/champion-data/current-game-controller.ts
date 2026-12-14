@@ -5,6 +5,7 @@ import { useChampionDataAutomationStore } from '@renderer-shared/shards/champion
 import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
 import { resolveChampionPresetKey } from '@shared/shards/auto-champ-config/preset'
 import { CHAMPION_DATA_SOURCE_ORDER, type ChampionDataSourceId } from '@shared/types/champion-data'
+import type { GameflowSession } from '@shared/types/league-client/gameflow'
 import { formatError } from '@shared/utils/errors'
 import { isAbortError } from '@shared/utils/queue-keeper'
 import _ from 'lodash'
@@ -41,6 +42,11 @@ interface GameState {
 }
 
 type Application = LoadoutAutomationState | { task: LoadoutTask; progress?: RuneWriteProgress }
+
+function currentGameMode(session: GameflowSession) {
+  const { queue } = session.gameData
+  return session.map?.gameMode === 'KIWI' || queue.id === 2400 ? 'KIWI' : queue.gameMode
+}
 
 function createWriteState() {
   return shallowReactive({
@@ -97,6 +103,16 @@ export function createCurrentGameState() {
 
     get position(): string {
       return this.target?.assignedPosition ?? ''
+    },
+
+    get mayhemRunesDisabled(): boolean {
+      const { gameflow } = useLeagueClientStore()
+      // KIWI suppresses ordinary perks by default, including while the map is loading.
+      return (
+        this.target?.gameMode === 'KIWI' &&
+        gameflow.phase === 'ChampSelect' &&
+        gameflow.session?.map?.properties?.suppressRunesMasteriesPerks !== false
+      )
     },
 
     automation: { status: 'inactive', reason: 'no-target' } as LoadoutAutomationState
@@ -249,11 +265,12 @@ export class CurrentGameController {
   private _selection(): SelectionState | null {
     const client = useLeagueClientStore()
     const session = client.champSelect.session
-    const queue = client.gameflow.session?.gameData.queue
-    if (!session || !queue || session.isSpectating) {
+    const gameflow = client.gameflow.session
+    if (!session || !gameflow?.gameData.queue || session.isSpectating) {
       return null
     }
 
+    const { queue } = gameflow.gameData
     const self = (session.myTeam ?? []).find(
       (player) => player.cellId === session.localPlayerCellId
     )
@@ -274,7 +291,7 @@ export class CurrentGameController {
       target: {
         championId: self.championId,
         assignedPosition: self.assignedPosition?.toLowerCase() ?? '',
-        gameMode: queue.gameMode,
+        gameMode: currentGameMode(gameflow),
         queueType: queue.type,
         queueId: queue.id
       },
@@ -304,12 +321,13 @@ export class CurrentGameController {
 
   private _inGameTarget(): CurrentGameInput | null {
     const client = useLeagueClientStore()
-    const game = client.gameflow.session?.gameData
+    const session = client.gameflow.session
     const puuid = client.summoner.me?.puuid
-    if (!game?.queue || !puuid) {
+    if (!session?.gameData.queue || !puuid) {
       return null
     }
 
+    const game = session.gameData
     const isSelf = (player: { puuid: string }) => player.puuid === puuid
 
     const self = game.teamOne?.find(isSelf) ?? game.teamTwo?.find(isSelf)
@@ -325,7 +343,7 @@ export class CurrentGameController {
       assignedPosition:
         self?.selectedPosition?.toLowerCase() ||
         (this._game.championId === championId ? this._game.position : ''),
-      gameMode: game.queue.gameMode,
+      gameMode: currentGameMode(session),
       queueType: game.queue.type,
       queueId: game.queue.id
     }
@@ -423,11 +441,14 @@ export class CurrentGameController {
       }
     }
 
-    // Mayhem's 101 page has builds but no summoner spells. The OP.GG page already
-    // loads the ARAM spell reference for this champion when that source is enabled.
-    const useMayhemSpells =
-      kind === 'spells' && target.gameMode === 'KIWI' && store.sourceStates.opgg.canRequest
-    const source = useMayhemSpells ? 'opgg' : store.effectiveDefaultSource
+    if (kind === 'runes' && this._game.mayhemRunesDisabled) {
+      return { status: 'skipped', reason: 'unsupported-mode' }
+    }
+
+    // 101 provides Mayhem items. OP.GG also loads the champion's standard ARAM reference.
+    const useMayhemReference =
+      target.gameMode === 'KIWI' && kind !== 'items' && store.sourceStates.opgg.canRequest
+    const source = useMayhemReference ? 'opgg' : store.effectiveDefaultSource
     const loadout = source && this._game.loadouts[source]
     if (!source || !loadout) {
       return { status: 'skipped', reason: 'source-unavailable' }

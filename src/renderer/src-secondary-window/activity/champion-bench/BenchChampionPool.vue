@@ -17,6 +17,7 @@
         v-for="(champion, index) in champions"
         :key="index"
         :champion="champion"
+        :best="champion === best"
         @choose="emit('select', champion.championId, $event)"
       />
       <span
@@ -51,6 +52,16 @@ const { t } = useTranslation()
 const columns = 10
 const emptySlots = computed(() => (fillRow ? Math.max(0, columns - champions.length) : 0))
 const rows = computed(() => Math.ceil((champions.length + emptySlots.value) / columns))
+const best = computed(() => {
+  const available = champions.filter((entry) => entry.availability === 'available' && entry.rank)
+  return available.sort((a, b) => {
+    if (a.grade && b.grade && a.rankSource === b.rankSource) {
+      const byTier = a.grade.localeCompare(b.grade)
+      if (byTier) return byTier
+    }
+    return a.rank! - b.rank!
+  })[0]
+})
 
 const disableLeavingPool = (element: Element) => {
   element.setAttribute('inert', '')

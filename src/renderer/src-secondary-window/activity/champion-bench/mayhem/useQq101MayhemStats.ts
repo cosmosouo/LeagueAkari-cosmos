@@ -44,13 +44,26 @@ export function useQq101MayhemStats() {
       }))
       .filter((member) => member.championId > 0)
   })
-  const teamChampionIds = computed(() => team.value.map((member) => member.championId))
+  const championIds = computed(() =>
+    [
+      ...new Set([
+        ...team.value.map((member) => member.championId),
+        ...(leagueClientStore.champSelect.session?.benchChampions ?? []).map(
+          (entry) => entry.championId
+        ),
+        ...leagueClientStore.lobbyTeamBuilder.champSelect.subsetChampionList
+      ])
+    ]
+      .filter((id) => id > 0)
+      .sort((a, b) => a - b)
+  )
 
   const enabled = computed(
     () =>
       leagueClientStore.gameflow.phase === 'ChampSelect' &&
       (leagueClientStore.gameflow.session?.gameData.queue.gameMode === 'KIWI' ||
-        leagueClientStore.gameflow.session?.map?.gameMode === 'KIWI') &&
+        leagueClientStore.gameflow.session?.map?.gameMode === 'KIWI' ||
+        leagueClientStore.gameflow.session?.gameData.queue.id === 2400) &&
       !leagueClientStore.champSelect.session?.isSpectating
   )
 
@@ -58,12 +71,12 @@ export function useQq101MayhemStats() {
     [
       enabled,
       selectedBand,
-      () => teamChampionIds.value.join(','),
+      () => championIds.value.join(','),
       () => championDataStore.sourceStates.qq101.canRequest
     ],
     async ([shouldLoad, selectedTier, , canRequestQq101], _, cleanup) => {
-      const championIds = teamChampionIds.value
-      if (!shouldLoad || championIds.length === 0) {
+      const ids = championIds.value
+      if (!shouldLoad || ids.length === 0) {
         stats.value = {}
         return
       }
@@ -112,11 +125,11 @@ export function useQq101MayhemStats() {
       stats.value = { ...nextStats }
       const band = selectedTier === 'all' ? null : selectedTier
       const needsAramhex =
-        band !== null || championIds.some((championId) => nextStats[championId] === undefined)
+        band !== null || ids.some((championId) => nextStats[championId] === undefined)
 
       if (needsAramhex) {
         try {
-          const overview = await aramhex.loadHeroes(championIds, band, request.signal)
+          const overview = await aramhex.loadHeroes(ids, band, request.signal)
           if (request.signal.aborted) return
 
           for (const [championId, row] of Object.entries(overview.rows)) {

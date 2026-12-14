@@ -42,7 +42,7 @@ activity:
       decline: 'Decline trade in {time}'
   championBench:
     overlay: In-game overlay
-    overlayDescription: Recognizes augment titles locally when the game is in the foreground. Hover at the upper right for builds and skills. Requires Windows OCR and windowed or borderless mode.
+    overlayDescription: Locally recognizes cards, selected augment icons and the shop while the game is in the foreground. Hover at the upper right for builds and skills. Requires Windows OCR and windowed or borderless mode.
     mayhemDetails: Builds & skills
     collapseDetails: Collapse
     ocrUnavailable: Windows OCR language pack missing
@@ -50,9 +50,25 @@ activity:
     mayhemLoading: Loading recommendations…
     mayhemNoItems: No item samples available
     mayhemGrade: 'Champion tier {{grade}}'
-    mayhemRecommended: Best
+    mayhemRecommended: Top pick
+    reroll: Reroll
+    synergy: Synergy
+    stageBasis: Round adjustments and pairs · ARAMKit all players
+    win: Win
+    pick: Pick
+    round: Round {{round}}
+    shopTabs: Visible shop tabs
+    defaultShopTab: Default tab
+    shop:
+      starting: Starters
+      items: Popular
+      boots: Boots
+      core: Core builds
+    dragShop: Ctrl + left drag
+    matchedEquipment: For your augments
+    heroItemRate: Champion item WR
+    noMatchedEquipment: No matching items for your augments yet
     mayhemAramReference: OP.GG regular ARAM reference
-    mayhemPositions: [Left, Center, Right]
     mayhemRetry: Retry
     mayhemTeamStats: ARAM Mayhem team win rates
     mayhemRank: Rank {{rank}}
@@ -77,6 +93,7 @@ activity:
       opgg: OP.GG
       qq101: QQ101
       aramhex: AramHex
+      aramkit: ARAMKit
     mayhemLowSample: Low sample size
     mayhemYou: You
     title: Champion Bench

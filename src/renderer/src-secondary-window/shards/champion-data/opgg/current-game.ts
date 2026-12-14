@@ -134,7 +134,7 @@ export function useOpggCurrentGame(
     return {
       queryKey: JSON.stringify(desired.query),
       runes:
-        desired.query.mode === 'arena' || desired.query.mode === 'aram_mayhem'
+        desired.query.mode === 'arena'
           ? { status: 'unsupported-mode' }
           : recommended(pages.getRecommendedRunes()),
       summonerSpells:
