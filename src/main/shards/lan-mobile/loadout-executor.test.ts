@@ -136,7 +136,12 @@ describe('mobile recommendation application', () => {
       reason: 'partially-applied',
       applied: ['runes']
     })
-    expect(context.ipc.sendEvent).not.toHaveBeenCalled()
+    expect(context.ipc.sendEvent).toHaveBeenCalledWith(
+      'lan-mobile-main',
+      'loadout-applied',
+      ['runes'],
+      command.championId
+    )
   })
 
   it('cancels an in-flight application when the service is stopped', async () => {

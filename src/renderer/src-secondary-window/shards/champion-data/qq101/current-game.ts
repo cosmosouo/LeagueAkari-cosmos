@@ -1,3 +1,5 @@
+import { i18next } from '@renderer-shared/i18n'
+import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
 import _ from 'lodash'
 import { type ComputedRef, computed, onScopeDispose, watch } from 'vue'
 
@@ -10,6 +12,7 @@ import {
   toSummonerSpellsConfig
 } from '../source-contract'
 import { useChampionDataStore } from '../store'
+import { buildQq101ItemSet } from './item-set'
 import type { Qq101PagesController } from './pages-controller'
 import type { Qq101CurrentGameQuery, Qq101Section } from './types'
 
@@ -41,6 +44,7 @@ export function useQq101CurrentGame(
   pages: Qq101PagesController
 ) {
   const store = useChampionDataStore()
+  const client = useLeagueClientStore()
   const enabled = computed(() => store.sourceStates.qq101.canRequest)
 
   const request = computed(() => {
@@ -93,7 +97,7 @@ export function useQq101CurrentGame(
     }
 
     const desired = request.value
-    if (!desired || desired.query.mode === 'aram_mayhem') {
+    if (!desired) {
       return loadoutStatus('unsupported-mode')
     }
 
@@ -114,20 +118,37 @@ export function useQq101CurrentGame(
       return loadoutStatus('load-error', page.modeChange.message)
     }
 
-    if (page.view?.mode !== 'ranked') {
+    const view = page.view
+    if (!view || view.mode !== desired.query.mode || page.modeChange.status === 'loading') {
       return loadoutStatus('loading')
     }
 
-    const sections = page.view.sections
+    const queryKey = JSON.stringify(desired)
+    const getItemSet = () =>
+      buildQq101ItemSet(view, client.gameData.championName(view.championId), (key, values) =>
+        i18next.t(key, values)
+      ) ?? undefined
+
+    if (view.mode === 'aram_mayhem') {
+      return {
+        queryKey,
+        runes: { status: 'unsupported-mode' },
+        summonerSpells: { status: 'unsupported-mode' },
+        itemSet: sectionRecommendation(view.recommendations, getItemSet)
+      }
+    }
+
+    const { sections } = view
 
     return {
-      queryKey: JSON.stringify(desired),
+      queryKey,
       runes: sectionRecommendation(sections.runes, () => pages.getRecommendedRunes()),
       summonerSpells: sectionRecommendation(sections.summonerSpells, (data) =>
         data.recommendations.length > 0
           ? toSummonerSpellsConfig(data.recommendations[0].summonerSpellIds)
           : undefined
-      )
+      ),
+      itemSet: sectionRecommendation(sections.build, getItemSet)
     }
   }
 }

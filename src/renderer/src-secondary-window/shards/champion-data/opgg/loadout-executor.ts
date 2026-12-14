@@ -1,13 +1,59 @@
 import { i18next } from '@renderer-shared/i18n'
 import type {
-  OpggChampionDataSnapshot,
+  OpggChampionDataQuery,
   OpggItemSetGroup,
   OpggStandardDetails
 } from '@shared/types/champion-data/opgg'
 import { toRaw } from 'vue'
 
 import type { LoadoutExecutor } from '../loadout-executor'
+import type { RecommendedItemSet } from '../source-contract'
 import type { OpggApplySelection, OpggRendererContext } from './context'
+
+function translate(key: string, values: Record<string, unknown> = {}) {
+  return i18next.t(`opgg.${key}`, { ns: 'renderer', ...values })
+}
+
+function loadoutName(query: OpggChampionDataQuery, championName: string, includeMode = false) {
+  let name = `[${i18next.t('appName', { ns: 'common' })}] ${championName}`
+
+  if (includeMode) {
+    name += ` - ${translate(`filters.modes.${query.mode}`)}`
+  }
+
+  if (query.mode === 'ranked' || query.mode === 'flex') {
+    name += ` - ${translate(`filters.positions.${query.position}`)}`
+  }
+
+  return name
+}
+
+export function buildOpggItemSet(
+  query: OpggChampionDataQuery,
+  version: string | null,
+  championName: string,
+  groups: OpggItemSetGroup[]
+): RecommendedItemSet {
+  const keys = {
+    starter: 'starterItem',
+    boots: 'bootsDesc',
+    prism: 'prismItemsDesc',
+    core: 'coreItem',
+    last: 'itemsDesc'
+  }
+
+  return {
+    uid: `akari1-${query.championId}-${query.mode}-${query.region}-${query.tier}-${query.position}-${version ?? '_'}`,
+    title: loadoutName(query, championName, true),
+    groups: groups.map((group) => ({
+      title: translate(`champion.${keys[group.kind]}`, {
+        index: group.index,
+        pickRate: group.pickRate == null ? '-' : (group.pickRate * 100).toFixed(2)
+      }),
+      itemIds: group.items
+    }))
+  }
+}
 
 export class OpggLoadoutExecutor {
   constructor(
@@ -31,18 +77,12 @@ export class OpggLoadoutExecutor {
       throw new Error('OP.GG champion data is not ready')
     }
 
-    const snapshot = {
-      ...current,
-      query: { ...page.query },
-      version: page.version,
-      champion: structuredClone(toRaw(page.champion))
-    }
-
     if (!leagueClient.isConnected) {
       throw new Error('League Client is disconnected')
     }
 
-    const details = snapshot.champion
+    const details = structuredClone(toRaw(page.champion))
+    const championName = leagueClient.gameData.championName(page.query.championId)
 
     if (request.kind === 'runes') {
       if (details.kind === 'arena' || details.kind === 'aram_mayhem') {
@@ -55,7 +95,7 @@ export class OpggLoadoutExecutor {
         throw new Error('Rune recommendation does not exist')
       }
 
-      await this._applyRunes(snapshot, runes)
+      await this._applyRunes(loadoutName(page.query, championName), runes)
     } else if (request.kind === 'spells') {
       const spellDetails =
         details.kind === 'aram_mayhem'
@@ -87,34 +127,13 @@ export class OpggLoadoutExecutor {
         throw new Error('Item set recommendation does not exist')
       }
 
-      await this._applyItems(snapshot, buildDetails.itemSet.groups)
+      await this._commands.setItemSet(
+        buildOpggItemSet(page.query, page.version, championName, buildDetails.itemSet.groups)
+      )
     }
   }
 
-  private _t(key: string, values: Record<string, unknown> = {}) {
-    return i18next.t(`opgg.${key}`, { ns: 'renderer', ...values })
-  }
-
-  private _name(snapshot: OpggChampionDataSnapshot, includeMode = false) {
-    const query = snapshot.query
-    let name = `[${i18next.t('appName', { ns: 'common' })}] ${this._context.leagueClient.gameData.championName(query.championId!)}`
-
-    if (includeMode) {
-      name += ` - ${this._t(`filters.modes.${query.mode}`)}`
-    }
-
-    if (query.mode === 'ranked' || query.mode === 'flex') {
-      name += ` - ${this._t(`filters.positions.${query.position}`)}`
-    }
-
-    return name
-  }
-
-  private async _applyRunes(
-    snapshot: OpggChampionDataSnapshot,
-    runes: OpggStandardDetails['runes'][number]
-  ) {
-    const name = this._name(snapshot)
+  private async _applyRunes(name: string, runes: OpggStandardDetails['runes'][number]) {
     const created = await this._commands.setRunes(
       {
         primaryStyleId: runes.primaryStyleId,
@@ -124,9 +143,9 @@ export class OpggLoadoutExecutor {
       name
     )
     await this._commands.sendChat(
-      this._t('view.runesSet', {
+      translate('view.runesSet', {
         name,
-        action: this._t(created ? 'view.create' : 'view.replace')
+        action: translate(created ? 'view.create' : 'view.replace')
       })
     )
   }
@@ -139,33 +158,10 @@ export class OpggLoadoutExecutor {
     const spells = this._context.leagueClient.gameData.summonerSpells
 
     await this._commands.sendChat(
-      this._t('view.spellsSet', {
+      translate('view.spellsSet', {
         spell1: spells[spell1Id]?.name ?? spell1Id,
         spell2: spells[spell2Id]?.name ?? spell2Id
       })
     )
-  }
-
-  private _applyItems(snapshot: OpggChampionDataSnapshot, groups: OpggItemSetGroup[]) {
-    const { query, version } = snapshot
-    const keys = {
-      starter: 'starterItem',
-      boots: 'bootsDesc',
-      prism: 'prismItemsDesc',
-      core: 'coreItem',
-      last: 'itemsDesc'
-    }
-
-    return this._commands.setItemSet({
-      uid: `akari1-${query.championId}-${query.mode}-${query.region}-${query.tier}-${query.position}-${version ?? '_'}`,
-      title: this._name(snapshot, true),
-      groups: groups.map((group) => ({
-        title: this._t(`champion.${keys[group.kind]}`, {
-          index: group.index,
-          pickRate: group.pickRate == null ? '-' : (group.pickRate * 100).toFixed(2)
-        }),
-        itemIds: group.items
-      }))
-    })
   }
 }

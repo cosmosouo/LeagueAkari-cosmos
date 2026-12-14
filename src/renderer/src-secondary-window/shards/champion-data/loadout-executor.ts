@@ -24,10 +24,18 @@ export class LoadoutExecutor implements ChampionDataCommands {
   constructor(
     private readonly _client: Pick<LeagueClientRenderer, 'api' | 'writeItemSetsToDisk'>,
     private readonly _logger: Pick<ChampionDataRendererContext['logger'], 'warn'>,
-    private readonly _onManualRunes: () => void
+    private readonly _onManual: (kind: LoadoutKind) => void
   ) {}
 
-  private async _apply<T>(kind: LoadoutKind, apply: (signal: AbortSignal) => Promise<T>) {
+  private async _apply<T>(
+    kind: LoadoutKind,
+    isCurrent: (() => boolean) | undefined,
+    apply: (signal: AbortSignal, check: () => void) => Promise<T>
+  ) {
+    if (!isCurrent) {
+      this._onManual(kind)
+    }
+
     const { applying } = useChampionDataStore()
     const previous = this._writes.get(kind)
 
@@ -45,9 +53,15 @@ export class LoadoutExecutor implements ChampionDataCommands {
         await previous.finished
       }
 
-      controller.signal.throwIfAborted()
+      const check = () => {
+        controller.signal.throwIfAborted()
+        if (isCurrent && !isCurrent()) {
+          throw new DOMException('Loadout selection changed', 'AbortError')
+        }
+      }
 
-      const result = await apply(controller.signal)
+      check()
+      const result = await apply(controller.signal, check)
       controller.signal.throwIfAborted()
 
       return result
@@ -67,11 +81,11 @@ export class LoadoutExecutor implements ChampionDataCommands {
     }
   }
 
-  async setSummonerSpells(config: SummonerSpellsConfig) {
+  async setSummonerSpells(config: SummonerSpellsConfig, isCurrent?: () => boolean) {
     const store = useChampionDataStore()
     const flashPosition = store.settings.flashPosition
 
-    return this._apply('spells', async (signal) => {
+    return this._apply('spells', isCurrent, async (signal, check) => {
       const api = this._client.api.champSelect
       const selection = (await api.getMySelections({ signal })).data
 
@@ -85,7 +99,7 @@ export class LoadoutExecutor implements ChampionDataCommands {
 
       const spells = swap ? { spell1Id: spell2Id, spell2Id: spell1Id } : { spell1Id, spell2Id }
 
-      signal.throwIfAborted()
+      check()
       await api.setSummonerSpells(spells)
 
       return spells
@@ -99,20 +113,9 @@ export class LoadoutExecutor implements ChampionDataCommands {
     isCurrent?: () => boolean
   ) {
     const runes = config
-    if (!isCurrent) {
-      this._onManualRunes()
-    }
 
-    return this._apply('runes', async (signal) => {
-      const check = () => {
-        signal.throwIfAborted()
-        if (isCurrent && !isCurrent()) {
-          throw new DOMException('Rune selection changed', 'AbortError')
-        }
-      }
-
+    return this._apply('runes', isCurrent, async (signal, check) => {
       const { perks } = this._client.api
-      check()
       progress.page ??= await this._getWritablePage(name, runes.primaryStyleId, signal, check)
 
       if (!progress.written) {
@@ -134,26 +137,34 @@ export class LoadoutExecutor implements ChampionDataCommands {
     })
   }
 
-  async setItemSet(plan: RecommendedItemSet) {
-    await this._apply('items', async (signal) => {
-      await this._client.writeItemSetsToDisk([
-        {
-          uid: plan.uid,
-          title: plan.title,
-          sortrank: 0,
-          type: 'global',
-          map: 'any',
-          mode: 'any',
-          blocks: plan.groups.map((group) => ({
-            type: group.title,
-            items: group.itemIds.map((id) => ({ id: String(restoreRecipe(id)), count: 1 }))
-          })),
-          associatedChampions: [],
-          associatedMaps: [],
-          preferredItemSlots: []
-        }
-      ])
+  async setItemSet(
+    plan: RecommendedItemSet,
+    automatic?: { championId: number; isCurrent: () => boolean }
+  ) {
+    await this._apply('items', automatic?.isCurrent, async (signal) => {
+      const itemSet = {
+        uid: automatic ? 'akari1-auto' : plan.uid,
+        title: plan.title,
+        sortrank: 0,
+        type: 'global',
+        map: 'any',
+        mode: 'any',
+        blocks: plan.groups.map((group) => ({
+          type: group.title,
+          items: group.itemIds.map((id) => ({ id: String(restoreRecipe(id)), count: 1 }))
+        })),
+        associatedChampions: automatic ? [automatic.championId] : [],
+        associatedMaps: [],
+        preferredItemSlots: []
+      }
 
+      if (automatic) {
+        // Replace only the automatic set, keeping manually imported builds on disk.
+        await this._client.writeItemSetsToDisk([itemSet], false)
+        return
+      }
+
+      await this._client.writeItemSetsToDisk([itemSet])
       signal.throwIfAborted()
       await this.sendChat(
         i18next.t('secondaryWindow.itemSet.writtenToChat', { ns: 'renderer', name: plan.title })

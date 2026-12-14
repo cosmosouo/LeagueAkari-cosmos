@@ -45,19 +45,12 @@ export class AutoChampConfigController {
         const queueType = leagueClient.data.gameflow.session.gameData.queue.type
         const selfPosition = self.assignedPosition
 
-        const configKey = resolveChampionPresetKey(
-          settings.runesV2[championId],
-          gameMode,
-          queueType,
-          selfPosition
-        )
-
-        if (!configKey) {
-          return
-        }
-
-        const runes = settings.runesV2[championId]?.[configKey]
-        const spells = settings.summonerSpells[championId]?.[configKey]
+        const runePresets = settings.runesV2[championId]
+        const spellPresets = settings.summonerSpells[championId]
+        const runeKey = resolveChampionPresetKey(runePresets, gameMode, queueType, selfPosition)
+        const spellKey = resolveChampionPresetKey(spellPresets, gameMode, queueType, selfPosition)
+        const runes = runeKey && runePresets?.[runeKey]
+        const spells = spellKey && spellPresets?.[spellKey]
 
         if (runes) {
           void this._createOrReplaceRunesPage(runes, { championId, position: selfPosition })

@@ -1,30 +1,30 @@
 opgg:
   automation:
     currentGame: 'Current game'
-    enabled: 'Automatically apply recommended runes'
-    description: 'Apply the default source after locking a champion while this window is open. Saved rune presets take priority.'
+    enabled: 'Automatically apply recommended runes, summoner spells and item sets'
+    description: 'Apply recommendations from the default source on lock-in while this window is open. Saved rune and spell presets take priority. Mayhem uses standard ARAM spells from OP.GG when enabled.'
     preferences: 'Current-game query defaults'
-    preferencesDescription: 'Mode and lane follow the game; data uses the latest version. Changes reload these pages without reapplying successful runes.'
+    preferencesDescription: 'Use the current mode and lane with the latest patch. Changing preferences refreshes recommendations and keeps applied settings.'
     retryApply: 'Retry application'
     status:
-      disabled: 'Automatic runes are disabled'
+      disabled: 'Automatic recommendations are disabled'
       waiting-champion: 'Waiting for a champion'
       waiting-lock: 'Waiting for champion lock-in'
       loading: 'Loading recommendations'
       idle: 'Refresh to load recommendations'
-      missing-position: 'Lane is unavailable; automatic runes are skipped'
-      unsupported-mode: 'This mode does not support automatic runes'
-      source-unavailable: 'The default source is unavailable; automatic runes are skipped'
-      preset: 'A saved rune preset takes priority; online runes will not be applied'
+      missing-position: 'Waiting for lane information to apply recommendations'
+      unsupported-mode: 'This mode does not support automatic recommendations'
+      source-unavailable: 'Automatic recommendations require an available default source'
+      preset: 'Saved presets take priority. Other settings use online recommendations.'
       paused: 'Window hidden; automatic application paused'
       disconnected: 'Client disconnected; automatic application paused'
       in-game: 'Game started; recommendations are for viewing only'
       applied: 'Recommended runes applied'
-      manual: 'Runes applied manually; automatic overwrite stopped for this selection'
-      applying: 'Applying runes'
+      manual: 'Manually applied settings take priority'
+      applying: 'Applying recommendations'
       load-error: 'Recommendations failed to load; refresh to retry'
-      apply-error: 'Rune application failed'
-      empty: 'No usable rune recommendation in this version'
+      apply-error: 'Failed to apply recommendations'
+      empty: 'No usable recommendations in this version'
       other-source: 'Automatic application uses the default source; this source is for browsing'
   tabs:
     label: OP.GG pages
@@ -177,7 +177,7 @@ opgg:
         enableLabel: Enable {{source}}
         enableDescription: Enable champion data queries and recommendations from this source.
         defaultSource: Default Source
-        defaultDescription: Used for the default champion data view and automatic rune recommendations.
+        defaultDescription: Used for the default champion data view and automatic rune, summoner spell and item set recommendations.
         saveFailed: Failed to save data source settings. Please try again.
       temporarilyUnavailable: Temporarily unavailable
       flashPosition:

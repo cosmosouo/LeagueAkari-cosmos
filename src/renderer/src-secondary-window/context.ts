@@ -25,11 +25,7 @@ export function createChampionDataContext(
   client: LeagueClientRenderer
 ) {
   const game = createCurrentGameState()
-  const commands = new LoadoutExecutor(client, context.logger, () => {
-    if (game.active) {
-      game.manual = true
-    }
-  })
+  const commands = new LoadoutExecutor(client, context.logger, game.markManual)
 
   const opgg = createOpggSource(context, api.opgg, commands)
   const qq101 = createQq101Source(context, api.qq101, commands)

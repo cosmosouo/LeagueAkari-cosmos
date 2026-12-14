@@ -90,18 +90,36 @@ function setup(overrides: Partial<Record<ChampionDataSourceId, BindCurrentGameSo
     getMySelections: vi.fn(async () => ({ data: { spell1Id: 4, spell2Id: 14 } })),
     setSummonerSpells: vi.fn(async () => {})
   }
+  const writeItemSetsToDisk = vi.fn(async (_items: unknown[], _clearPrevious?: boolean) => {})
   const transport = {
-    api: { perks, champSelect: champSelectApi }
+    api: { perks, champSelect: champSelectApi },
+    writeItemSetsToDisk
   } as unknown as LeagueClientRenderer
-  const runes = new LoadoutExecutor(transport, { warn: vi.fn() }, () => {
-    if (game.active) {
-      game.manual = true
-    }
-  })
+  const runes = new LoadoutExecutor(transport, { warn: vi.fn() }, game.markManual)
   const stats = { play: 100, win_rate: 0.5, pick_rate: 0.1, ban_rate: 0, kda: 3, tier: 1, rank: 1 }
   const summary = (id: number) => ({ id, average_stats: stats, roles: [], positions: [] })
   const api = {
     getChampionVersions: vi.fn(async () => ({ data: { data: ['16.21'] } })),
+    getAramMayhemTiers: vi.fn(async () => ({
+      data: { data: [{ champion_id: 1, rank: 1, tier: 0 }] }
+    })),
+    getAramMayhemChampionAugments: vi.fn(async () => ({ data: { data: [] } })),
+    getMetaAugments: vi.fn(async () => ({ data: { data: [] } })),
+    getAramChampion: vi.fn(async () => ({
+      data: {
+        data: {
+          summary: summary(1),
+          summoner_spells: [{ ids: [4, 32], play: 100, win: 55, pick_rate: 0.7 }],
+          core_items: [{ ids: [3115], play: 100, win: 60, pick_rate: 0.5 }],
+          runes: [],
+          starter_items: [],
+          last_items: [],
+          boots: [],
+          counters: [],
+          skill_masteries: []
+        }
+      }
+    })),
     getArenaChampions: vi.fn(async () => ({ data: { data: [], meta: { version: '16.21' } } })),
     getRankedChampions: vi.fn(async () => ({
       data: { data: [summary(1), summary(2)], meta: { version: '16.21' } }
@@ -124,7 +142,7 @@ function setup(overrides: Partial<Record<ChampionDataSourceId, BindCurrentGameSo
             }
           ],
           summoner_spells: [{ ids: [4, 14], play: 100, win: 55, pick_rate: 0.7 }],
-          core_items: [],
+          core_items: [{ ids: [3040, 3121], play: 100, win: 60, pick_rate: 0.5 }],
           starter_items: [],
           last_items: [],
           boots: [],
@@ -156,6 +174,14 @@ function setup(overrides: Partial<Record<ChampionDataSourceId, BindCurrentGameSo
   )
   const qqLoader = {
     loadPatches: vi.fn(async () => [{ name: '16.21' }]),
+    loadMayhemDetails: vi.fn(async () => ({
+      starting: [],
+      boots: [],
+      items: [],
+      builds: [],
+      core: [{ itemIds: [3115, 6653] }]
+    })),
+    loadMayhemSummary: vi.fn(async () => ({ champions: [] })),
     loadRiftSection: vi.fn(async (key: string) => {
       if (key === 'positions') {
         return { positions: [{ position: 'MIDDLE', share: 1 }] }
@@ -165,6 +191,18 @@ function setup(overrides: Partial<Record<ChampionDataSourceId, BindCurrentGameSo
       }
       if (key === 'summonerSpells') {
         return { recommendations: [{ summonerSpellIds: [4, 14] }] }
+      }
+      if (key === 'build') {
+        return {
+          slots: {
+            starting: [],
+            boots: [],
+            core: [{ itemIds: [3115] }],
+            fourth: [],
+            fifth: [],
+            sixth: []
+          }
+        }
       }
       return {}
     })
@@ -230,6 +268,7 @@ function setup(overrides: Partial<Record<ChampionDataSourceId, BindCurrentGameSo
     automation,
     perks,
     champSelectApi,
+    writeItemSetsToDisk,
     runes,
     api,
     qqLoader,
@@ -243,7 +282,7 @@ function setup(overrides: Partial<Record<ChampionDataSourceId, BindCurrentGameSo
   }
 }
 
-describe('current game pages and rune automation', () => {
+describe('current game pages and loadout automation', () => {
   it('uses the temporary default after FG closes the preferred source and does not reapply when it returns', async () => {
     const f = setup()
     const inventory = deferred<{ data: { canAddCustomPage: boolean } }>()
@@ -274,7 +313,7 @@ describe('current game pages and rune automation', () => {
     expect(f.perks.putPage).toHaveBeenCalledOnce()
   })
 
-  it('publishes both loadouts and applies ready runes while QQ101 spells are still loading', async () => {
+  it('applies QQ101 runes and items immediately, then spells once they arrive using the Flash preference', async () => {
     const f = setup()
     const spells = deferred<{ recommendations: { summonerSpellIds: number[] }[] }>()
     const load = f.qqLoader.loadRiftSection.getMockImplementation()!
@@ -288,7 +327,17 @@ describe('current game pages and rune automation', () => {
     f.select(1)
     f.openWindow()
 
-    await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
+    await vi.waitFor(() => expect(f.perks.putCurrentPage).toHaveBeenCalledOnce())
+    expect(f.champSelectApi.setSummonerSpells).not.toHaveBeenCalled()
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          associatedChampions: [1],
+          blocks: [expect.objectContaining({ items: [{ id: '3115', count: 1 }] })]
+        })
+      ],
+      false
+    )
     expect(f.game.loadouts.qq101).toMatchObject({
       runes: { status: 'ready', value: { primaryStyleId: 8000 } },
       summonerSpells: { status: 'loading' }
@@ -300,17 +349,106 @@ describe('current game pages and rune automation', () => {
       })
     )
 
-    spells.resolve({ recommendations: [{ summonerSpellIds: [4, 14] }] })
-    await vi.waitFor(() => expect(f.game.loadouts.qq101?.summonerSpells.status).toBe('ready'))
-    expect(f.champSelectApi.setSummonerSpells).not.toHaveBeenCalled()
-    const selection = f.game.loadouts.qq101!.summonerSpells
-    if (selection.status !== 'ready') {
-      throw new Error('Expected ready spells')
-    }
     f.store.settings.flashPosition = 'f'
-    await f.runes.setSummonerSpells(selection.value)
+    spells.resolve({ recommendations: [{ summonerSpellIds: [4, 14] }] })
+    await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
     expect(f.champSelectApi.setSummonerSpells).toHaveBeenCalledWith({ spell1Id: 14, spell2Id: 4 })
     expect(f.perks.putPage).toHaveBeenCalledOnce()
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledOnce()
+  })
+
+  it('imports the QQ101 Mayhem build independently of unsupported rune and spell pages', async () => {
+    const f = setup()
+    f.store.opgg.enabled = false
+    f.client.gameflow.session!.gameData.queue.gameMode = 'KIWI'
+    f.select(1, true, '')
+    f.openWindow()
+    await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
+    expect(f.perks.getPerkInventory).not.toHaveBeenCalled()
+    expect(f.champSelectApi.getMySelections).not.toHaveBeenCalled()
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          associatedChampions: [1],
+          blocks: [
+            expect.objectContaining({
+              items: [
+                { id: '3115', count: 1 },
+                { id: '6653', count: 1 }
+              ]
+            })
+          ]
+        })
+      ],
+      false
+    )
+  })
+
+  it('uses the OP.GG ARAM spell reference with the default QQ101 Mayhem builds', async () => {
+    const f = setup()
+    f.store.settings.sourcePreferences = {
+      ...f.store.settings.sourcePreferences,
+      defaultSource: 'qq101'
+    }
+    f.client.gameflow.session!.gameData.queue.gameMode = 'KIWI'
+    f.select(1, true, '')
+    f.openWindow()
+    await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
+    expect(f.perks.getPerkInventory).not.toHaveBeenCalled()
+    expect(f.champSelectApi.setSummonerSpells).toHaveBeenCalledWith({ spell1Id: 4, spell2Id: 32 })
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledOnce()
+    expect(f.writeItemSetsToDisk.mock.calls[0][0][0]).toMatchObject({
+      blocks: [{ items: [{ id: '3115' }, { id: '6653' }] }]
+    })
+  })
+
+  it('retries failed spell and item writes without reapplying successful recommendations', async () => {
+    const f = setup()
+    f.champSelectApi.setSummonerSpells.mockRejectedValueOnce(new Error('spell update failed'))
+    f.writeItemSetsToDisk.mockRejectedValueOnce(new Error('item set failed'))
+    f.select(1)
+    f.openWindow()
+    await vi.waitFor(() =>
+      expect(f.game.automation).toMatchObject({ status: 'error', reason: 'apply' })
+    )
+    f.controller.retryApplication()
+    await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
+    expect(f.champSelectApi.setSummonerSpells).toHaveBeenCalledTimes(2)
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledTimes(2)
+    expect(f.perks.putPage).toHaveBeenCalledOnce()
+  })
+
+  it('discards pending spell reads when the champion changes and protects a manual item import', async () => {
+    const f = setup()
+    const selection = deferred<{ data: { spell1Id: number; spell2Id: number } }>()
+    f.champSelectApi.getMySelections.mockReturnValueOnce(selection.promise)
+    f.select(1)
+    f.openWindow()
+    await vi.waitFor(() => expect(f.champSelectApi.getMySelections).toHaveBeenCalledOnce())
+    f.select(2, false)
+    await nextTick()
+    await f.runes.setItemSet({
+      uid: 'akari1-manual',
+      title: 'Manual',
+      groups: [{ title: 'Core', itemIds: [3115] }]
+    })
+    selection.resolve({ data: { spell1Id: 4, spell2Id: 14 } })
+    f.select(2)
+    await vi.waitFor(() => expect(f.champSelectApi.getMySelections).toHaveBeenCalledTimes(2))
+    expect(f.champSelectApi.setSummonerSpells).toHaveBeenCalledOnce()
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledTimes(2)
+    expect(f.writeItemSetsToDisk.mock.calls[1][0][0]).toMatchObject({ uid: 'akari1-manual' })
+  })
+
+  it('respects a saved lane spell preset independently of the rune preset', async () => {
+    const f = setup()
+    f.presets.settings.enabled = true
+    f.presets.settings.summonerSpells = { 1: { 'ranked-middle': { spell1Id: 4, spell2Id: 12 } } }
+    f.select(1)
+    f.openWindow()
+    await vi.waitFor(() => expect(f.perks.putCurrentPage).toHaveBeenCalledOnce())
+    expect(f.champSelectApi.getMySelections).not.toHaveBeenCalled()
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledOnce()
   })
 
   it.each(['binding', 'reading'])('isolates a source failure during %s', async (failure) => {
@@ -345,6 +483,8 @@ describe('current game pages and rune automation', () => {
     await vi.waitFor(() => expect(f.opgg.currentGamePage?.status).toBe('ready'))
     await vi.waitFor(() => expect(f.qq101.currentGamePage?.view?.mode).toBe('ranked'))
     expect(f.perks.putCurrentPage).not.toHaveBeenCalled()
+    expect(f.writeItemSetsToDisk).not.toHaveBeenCalled()
+    expect(f.champSelectApi.getMySelections).not.toHaveBeenCalled()
     expect(f.game.automation).toMatchObject({ status: 'waiting', reason: 'lock' })
     const id = f.opgg.currentGamePageId!
     await f.opgg.open(1, id)
@@ -360,6 +500,25 @@ describe('current game pages and rune automation', () => {
     f.automation.canAutoApplyRunes = true
     await nextTick()
     expect(f.perks.putCurrentPage).toHaveBeenCalledOnce()
+    expect(f.champSelectApi.setSummonerSpells).toHaveBeenCalledOnce()
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledOnce()
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          uid: 'akari1-auto',
+          associatedChampions: [1],
+          blocks: [
+            expect.objectContaining({
+              items: [
+                { id: '3003', count: 1 },
+                { id: '3119', count: 1 }
+              ]
+            })
+          ]
+        })
+      ],
+      false
+    )
     f.client.gameflow.phase = 'InProgress'
     await nextTick()
     expect(f.opgg.currentGamePageId).toBe(id)
@@ -688,12 +847,16 @@ describe('current game pages and rune automation', () => {
     await vi.waitFor(() => expect(f.opgg.currentGamePage?.status).toBe('ready'))
     expect(f.game.automation).toEqual({ status: 'waiting', reason: 'presets' })
     expect(f.perks.getPerkInventory).not.toHaveBeenCalled()
+    expect(f.champSelectApi.getMySelections).not.toHaveBeenCalled()
+    expect(f.writeItemSetsToDisk).not.toHaveBeenCalled()
     f.presets.settings.enabled = true
     f.presets.settings.runesV2 = {
       1: { 'ranked-middle': { primaryStyleId: 8000, subStyleId: 8100, selectedPerkIds: [] } }
     }
     f.presets.isReady = true
-    await nextTick()
+    await vi.waitFor(() => expect(f.champSelectApi.setSummonerSpells).toHaveBeenCalledOnce())
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledOnce()
+    expect(f.perks.getPerkInventory).not.toHaveBeenCalled()
     expect(f.game.automation).toMatchObject({ status: 'skipped', reason: 'preset' })
   })
 

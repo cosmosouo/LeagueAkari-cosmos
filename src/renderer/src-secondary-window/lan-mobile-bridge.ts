@@ -641,6 +641,12 @@ export function useLanMobileBridge(
     return matched ? { ok: true } : { ok: false, reason: 'data-unavailable' }
   }
 
+  lanMobile.onLoadoutApplied((kinds, championId) => {
+    if (championId === context.game.championId) {
+      kinds.forEach(context.game.markManual)
+    }
+  })
+
   lanMobile.onDesktopCommand(async ({ id, command }) => {
     let result: LanMobileCommandResult
     try {

@@ -17,7 +17,7 @@ import {
   watchEffect
 } from 'vue'
 
-import type { ChampionDataRendererContext, RuneAutomationState, RuneTask } from './context'
+import type { ChampionDataRendererContext, LoadoutAutomationState, LoadoutTask } from './context'
 import { LoadoutExecutor, type RuneWriteProgress } from './loadout-executor'
 import {
   type BindCurrentGameSource,
@@ -25,9 +25,10 @@ import {
   type RecommendedLoadout,
   loadoutStatus
 } from './source-contract'
-import { useChampionDataStore } from './store'
+import { type LoadoutKind, useChampionDataStore } from './store'
 
 const RETAIN_PHASES = new Set(['ChampSelect', 'GameStart', 'InProgress', 'Reconnect'])
+const LOADOUT_KINDS = ['runes', 'spells', 'items'] as const
 
 interface SelectionState {
   target: CurrentGameInput
@@ -39,21 +40,52 @@ interface GameState {
   target: CurrentGameInput | null
 }
 
-type Application = RuneAutomationState | { task: RuneTask; progress?: RuneWriteProgress }
+type Application = LoadoutAutomationState | { task: LoadoutTask; progress?: RuneWriteProgress }
+
+function createWriteState() {
+  return shallowReactive({
+    applied: false,
+    manual: false,
+    running: false,
+    failure: null as {
+      task: LoadoutTask
+      message: string | null
+      progress: RuneWriteProgress
+    } | null
+  })
+}
+
+function applicationStatus(states: LoadoutAutomationState[]): LoadoutAutomationState {
+  return (
+    states.find((state) => state.status === 'applying') ??
+    states.find((state) => state.status === 'error' && state.reason === 'apply') ??
+    states.find((state) => state.status === 'error') ??
+    states.find(
+      (state) =>
+        state.status === 'skipped' && (state.reason === 'manual' || state.reason === 'preset')
+    ) ??
+    states.find((state) => state.status === 'waiting') ??
+    states.find((state) => state.status === 'applied') ??
+    states[0]
+  )
+}
 
 export type CurrentGameState = ReturnType<typeof createCurrentGameState>
 
 export function createCurrentGameState() {
   const loadouts = shallowReactive<Partial<Record<ChampionDataSourceId, RecommendedLoadout>>>({})
 
-  return shallowReactive({
+  const game = shallowReactive({
     loadouts,
     target: null as CurrentGameInput | null,
     cycle: 0,
-    applied: false,
-    manual: false,
-    running: false,
-    failure: null as { task: RuneTask; message: string | null; progress: RuneWriteProgress } | null,
+    writes: { runes: createWriteState(), spells: createWriteState(), items: createWriteState() },
+
+    markManual(kind: LoadoutKind) {
+      if (game.active) {
+        game.writes[kind].manual = true
+      }
+    },
 
     get active(): boolean {
       return this.target !== null
@@ -67,8 +99,10 @@ export function createCurrentGameState() {
       return this.target?.assignedPosition ?? ''
     },
 
-    automation: { status: 'inactive', reason: 'no-target' } as RuneAutomationState
+    automation: { status: 'inactive', reason: 'no-target' } as LoadoutAutomationState
   })
+
+  return game
 }
 
 export class CurrentGameController {
@@ -80,7 +114,6 @@ export class CurrentGameController {
   ) {}
 
   setup() {
-    const store = useChampionDataStore()
     const client = useLeagueClientStore()
 
     // A missing snapshot retains the last input. An explicit end or empty pick clears it.
@@ -116,19 +149,37 @@ export class CurrentGameController {
       )
     })
 
-    const decision = useStableComputed(() => this._decide(locked.value), { flush: 'sync' })
+    const applications = LOADOUT_KINDS.map((kind) => this._watchApplication(kind, locked))
+    watchEffect(() => {
+      this._game.automation = applicationStatus(
+        applications.map((application) => application.value)
+      )
+    })
+
+    onScopeDispose(() => {
+      this._endGame()
+      for (const id of CHAMPION_DATA_SOURCE_ORDER) {
+        delete this._game.loadouts[id]
+      }
+    })
+  }
+
+  private _watchApplication(kind: LoadoutKind, locked: ComputedRef<boolean>) {
+    const store = useChampionDataStore()
+    const write = this._game.writes[kind]
+    const decision = useStableComputed(() => this._decide(kind, locked.value), { flush: 'sync' })
 
     const application = computed<Application>(() => {
       const next = decision.value
-      if ('status' in next) {
+      if (!('kind' in next)) {
         return next
       }
 
-      if (this._game.running || store.applying.runes) {
+      if (write.running || store.applying[kind]) {
         return { status: 'applying' }
       }
 
-      const failure = this._game.failure
+      const failure = write.failure
       if (failure && _.isEqual(next, failure.task)) {
         if (failure.message !== null) {
           return { status: 'error', reason: 'apply', message: failure.message }
@@ -143,25 +194,20 @@ export class CurrentGameController {
     watch(
       application,
       (next) => {
-        if ('status' in next) {
-          this._game.automation = next
+        if (!('task' in next)) {
           return
         }
 
-        this._game.automation = { status: 'applying' }
-
         const { task, progress } = next
         const isCurrent = () => this._game.cycle === task.cycle && decision.value === task
-        void this._applyRunes(task, isCurrent, progress)
+        void this._apply(task, isCurrent, progress)
       },
       { immediate: true }
     )
 
-    onScopeDispose(() => {
-      this._endGame()
-      for (const id of CHAMPION_DATA_SOURCE_ORDER) {
-        delete this._game.loadouts[id]
-      }
+    return computed<LoadoutAutomationState>(() => {
+      const next = application.value
+      return 'task' in next ? { status: 'applying' } : next
     })
   }
 
@@ -193,9 +239,10 @@ export class CurrentGameController {
   }
 
   retryApplication() {
-    const failure = this._game.failure
-    if (failure) {
-      this._game.failure = { ...failure, message: null }
+    for (const write of Object.values(this._game.writes)) {
+      if (write.failure) {
+        write.failure = { ...write.failure, message: null }
+      }
     }
   }
 
@@ -303,28 +350,28 @@ export class CurrentGameController {
       value && `${value.championId}:${value.assignedPosition}:${value.gameMode}:${value.queueId}`
 
     if (key(target) !== key(this._game.target)) {
-      this._game.cycle++
-
-      this._game.applied = false
-      this._game.manual = false
-      this._game.failure = null
+      this._resetWrites()
     }
 
     this._game.target = target
   }
 
-  private _endGame() {
+  private _resetWrites() {
     this._game.cycle++
+    for (const write of Object.values(this._game.writes)) {
+      write.applied = false
+      write.manual = false
+      write.failure = null
+    }
+  }
+
+  private _endGame() {
+    this._resetWrites()
     this._game.target = null
-
-    this._game.applied = false
-    this._game.manual = false
-    this._game.failure = null
-
     this._game.automation = { status: 'inactive', reason: 'no-target' }
   }
 
-  private _decide(locked: boolean): RuneAutomationState | RuneTask {
+  private _decide(kind: LoadoutKind, locked: boolean): LoadoutAutomationState | LoadoutTask {
     const target = this._game.target
     if (!target) {
       return { status: 'inactive', reason: 'no-target' }
@@ -344,55 +391,67 @@ export class CurrentGameController {
       return { status: 'waiting', reason: 'champion' }
     }
 
-    if (this._game.manual) {
-      return { status: 'skipped', reason: 'manual' }
-    }
-
-    if (this._game.applied) {
-      return { status: 'applied' }
-    }
-
-    const presetStore = useAutoChampConfigStore()
-    const presets = presetStore.settings
-    const saved = presets.runesV2[target.championId]
-    const presetKey = resolveChampionPresetKey(
-      saved,
-      target.gameMode,
-      target.queueType,
-      target.assignedPosition
-    )
-    if (presets.enabled && presetKey && saved?.[presetKey]) {
-      return { status: 'skipped', reason: 'preset' }
-    }
-
     if (!useChampionDataAutomationStore().canAutoApplyRunes) {
       return { status: 'inactive', reason: 'disabled' }
     }
 
+    const write = this._game.writes[kind]
+    if (write.manual) {
+      return { status: 'skipped', reason: 'manual' }
+    }
+
+    if (write.applied) {
+      return { status: 'applied' }
+    }
+
+    const presetStore = useAutoChampConfigStore()
     if (!presetStore.isReady) {
       return { status: 'waiting', reason: 'presets' }
     }
 
-    const source = store.effectiveDefaultSource
+    const presets = presetStore.settings
+    if (presets.enabled && kind !== 'items') {
+      const saved = (kind === 'runes' ? presets.runesV2 : presets.summonerSpells)[target.championId]
+      const presetKey = resolveChampionPresetKey(
+        saved,
+        target.gameMode,
+        target.queueType,
+        target.assignedPosition
+      )
+      if (presetKey && saved?.[presetKey]) {
+        return { status: 'skipped', reason: 'preset' }
+      }
+    }
+
+    // Mayhem's 101 page has builds but no summoner spells. The OP.GG page already
+    // loads the ARAM spell reference for this champion when that source is enabled.
+    const useMayhemSpells =
+      kind === 'spells' && target.gameMode === 'KIWI' && store.sourceStates.opgg.canRequest
+    const source = useMayhemSpells ? 'opgg' : store.effectiveDefaultSource
     const loadout = source && this._game.loadouts[source]
     if (!source || !loadout) {
       return { status: 'skipped', reason: 'source-unavailable' }
     }
 
-    const runes = loadout.runes
+    const recommendation =
+      kind === 'runes'
+        ? { kind, ...loadout.runes }
+        : kind === 'spells'
+          ? { kind, ...loadout.summonerSpells }
+          : { kind, ...loadout.itemSet }
     if (
-      runes.status === 'source-unavailable' ||
-      runes.status === 'unsupported-mode' ||
-      runes.status === 'missing-position'
+      recommendation.status === 'source-unavailable' ||
+      recommendation.status === 'unsupported-mode' ||
+      recommendation.status === 'missing-position'
     ) {
-      return { status: 'skipped', reason: runes.status }
+      return { status: 'skipped', reason: recommendation.status }
     }
 
     if (!locked) {
       return { status: 'waiting', reason: 'lock' }
     }
 
-    switch (runes.status) {
+    switch (recommendation.status) {
       case 'idle':
         return { status: 'waiting', reason: 'refresh' }
       case 'loading':
@@ -400,36 +459,43 @@ export class CurrentGameController {
       case 'empty':
         return { status: 'skipped', reason: 'empty' }
       case 'load-error':
-        return { status: 'error', reason: 'load', message: runes.error }
+        return { status: 'error', reason: 'load', message: recommendation.error }
       case 'ready':
-        return { cycle: this._game.cycle, source, queryKey: loadout.queryKey, runes: runes.value }
+        return { cycle: this._game.cycle, source, queryKey: loadout.queryKey, ...recommendation }
     }
   }
 
-  private async _applyRunes(
-    task: RuneTask,
+  private async _apply(
+    task: LoadoutTask,
     isCurrent: () => boolean,
     progress: RuneWriteProgress = {}
   ) {
-    const name = `[${i18next.t('appName', { ns: 'common' })}] ${useLeagueClientStore().gameData.championName(this._game.target!.championId)}`
-
-    this._game.running = true
-    this._game.failure = null
+    const championId = this._game.championId
+    const write = this._game.writes[task.kind]
+    write.running = true
+    write.failure = null
 
     try {
-      await this._executor.setRunes(task.runes, name, progress, isCurrent)
+      if (task.kind === 'runes') {
+        const name = `[${i18next.t('appName', { ns: 'common' })}] ${useLeagueClientStore().gameData.championName(championId)}`
+        await this._executor.setRunes(task.value, name, progress, isCurrent)
+      } else if (task.kind === 'spells') {
+        await this._executor.setSummonerSpells(task.value, isCurrent)
+      } else {
+        await this._executor.setItemSet(task.value, { championId, isCurrent })
+      }
 
       if (task.cycle === this._game.cycle) {
-        this._game.applied = true
+        write.applied = true
       }
     } catch (error) {
       if (!isAbortError(error) && isCurrent()) {
         const message = formatError(error)
-        this._game.failure = { task, message, progress }
-        this._context.logger.warn('Automatic rune application failed', message)
+        write.failure = { task, message, progress }
+        this._context.logger.warn(`Automatic ${task.kind} application failed`, message)
       }
     } finally {
-      this._game.running = false
+      write.running = false
     }
   }
 }

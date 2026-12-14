@@ -27,6 +27,7 @@ export interface RecommendedLoadout {
   queryKey: string
   runes: Recommendation<ChampionRunesConfig>
   summonerSpells: Recommendation<SummonerSpellsConfig>
+  itemSet: Recommendation<RecommendedItemSet>
 }
 
 export type BindCurrentGameSource = (
@@ -48,13 +49,22 @@ export interface ChampionDataCommands {
 }
 
 export function loadoutStatus(status: DataStatus, error?: string): RecommendedLoadout {
-  return { queryKey: '', runes: { status, error }, summonerSpells: { status, error } }
+  return {
+    queryKey: '',
+    runes: { status, error },
+    summonerSpells: { status, error },
+    itemSet: { status, error }
+  }
 }
 
 export function recommended<T>(value: T | undefined): Recommendation<T> {
   return value ? { status: 'ready', value } : { status: 'empty' }
 }
 
-export function toSummonerSpellsConfig(ids: readonly number[]): SummonerSpellsConfig {
+export function toSummonerSpellsConfig(ids: readonly number[]): SummonerSpellsConfig | undefined {
+  if (ids.length !== 2 || ids[0] === ids[1] || ids.some((id) => !Number.isInteger(id) || id <= 0)) {
+    return undefined
+  }
+
   return { spell1Id: ids[0], spell2Id: ids[1] }
 }

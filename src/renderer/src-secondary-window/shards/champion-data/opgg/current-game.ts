@@ -1,3 +1,4 @@
+import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
 import type { OpggChampionDataQuery } from '@shared/types/champion-data/opgg'
 import type { OpggRankedPosition } from '@shared/types/opgg'
 import _ from 'lodash'
@@ -12,6 +13,7 @@ import {
 } from '../source-contract'
 import { useChampionDataStore } from '../store'
 import type { OpggChampionDataController } from './data-controller'
+import { buildOpggItemSet } from './loadout-executor'
 
 const modes: Partial<Record<string, OpggChampionDataQuery['mode']>> = {
   CLASSIC: 'ranked',
@@ -35,6 +37,7 @@ export function useOpggCurrentGame(
   pages: OpggChampionDataController
 ) {
   const store = useChampionDataStore()
+  const client = useLeagueClientStore()
   const enabled = computed(() => store.sourceStates.opgg.canRequest)
 
   const request = computed(() => {
@@ -87,7 +90,7 @@ export function useOpggCurrentGame(
     }
 
     const desired = request.value
-    if (!desired || desired.query.mode === 'arena' || desired.query.mode === 'aram_mayhem') {
+    if (!desired) {
       return loadoutStatus('unsupported-mode')
     }
 
@@ -113,15 +116,30 @@ export function useOpggCurrentGame(
     }
 
     const details = page.champion
+    const build = details?.kind === 'aram_mayhem' ? details.build?.details : details
     const spells =
-      details && 'summonerSpells' in details && details.summonerSpells.length > 0
-        ? toSummonerSpellsConfig(details.summonerSpells[0].spellIds)
+      build && 'summonerSpells' in build && build.summonerSpells.length > 0
+        ? toSummonerSpellsConfig(build.summonerSpells[0].spellIds)
+        : undefined
+    const itemSet =
+      build?.itemSet && page.query.championId
+        ? buildOpggItemSet(
+            page.query,
+            page.version,
+            client.gameData.championName(page.query.championId),
+            build.itemSet.groups
+          )
         : undefined
 
     return {
       queryKey: JSON.stringify(desired.query),
-      runes: recommended(pages.getRecommendedRunes()),
-      summonerSpells: recommended(spells)
+      runes:
+        desired.query.mode === 'arena' || desired.query.mode === 'aram_mayhem'
+          ? { status: 'unsupported-mode' }
+          : recommended(pages.getRecommendedRunes()),
+      summonerSpells:
+        desired.query.mode === 'arena' ? { status: 'unsupported-mode' } : recommended(spells),
+      itemSet: recommended(itemSet)
     }
   }
 }

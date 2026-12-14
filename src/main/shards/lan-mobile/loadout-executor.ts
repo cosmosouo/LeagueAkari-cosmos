@@ -56,7 +56,6 @@ export class LanMobileLoadoutExecutor {
         )
         applied.push('spells')
       }
-      this._context.ipc.sendEvent(LAN_MOBILE_MAIN_NAMESPACE, 'loadout-applied', applied)
       return { ok: true, applied }
     } catch (error) {
       const reason = error instanceof MobileApplyError ? error.reason : 'client-write-failed'
@@ -65,6 +64,14 @@ export class LanMobileLoadoutExecutor {
       return { ok: false, reason: applied.length ? 'partially-applied' : reason, applied }
     } finally {
       this._controller = null
+      if (applied.length) {
+        this._context.ipc.sendEvent(
+          LAN_MOBILE_MAIN_NAMESPACE,
+          'loadout-applied',
+          applied,
+          command.championId
+        )
+      }
     }
   }
 

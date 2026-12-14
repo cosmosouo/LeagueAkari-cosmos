@@ -53,4 +53,8 @@ export class LanMobileRenderer implements IAkariShardInitDispose {
   onDesktopCommand(callback: (request: LanMobileDesktopCommand) => void) {
     return this._ipc.onEventVue(LAN_MOBILE_MAIN_NAMESPACE, 'desktop-command', callback)
   }
+
+  onLoadoutApplied(callback: (kinds: ('runes' | 'spells')[], championId: number) => void) {
+    return this._ipc.onEventVue(LAN_MOBILE_MAIN_NAMESPACE, 'loadout-applied', callback)
+  }
 }

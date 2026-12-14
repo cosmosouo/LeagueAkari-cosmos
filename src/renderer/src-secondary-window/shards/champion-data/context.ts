@@ -1,8 +1,10 @@
 import type { AkariIpcRenderer } from '@renderer-shared/shards/ipc'
 import type { LoggerRenderer } from '@renderer-shared/shards/logger'
 import type { PiniaMobxUtilsRenderer } from '@renderer-shared/shards/pinia-mobx-utils'
-import type { ChampionRunesConfig } from '@shared/shards/auto-champ-config'
+import type { ChampionRunesConfig, SummonerSpellsConfig } from '@shared/shards/auto-champ-config'
 import type { ChampionDataSourceId } from '@shared/types/champion-data'
+
+import type { RecommendedItemSet } from './source-contract'
 
 export {
   CHAMPION_DATA_MAIN_NAMESPACE,
@@ -17,14 +19,17 @@ export interface ChampionDataRendererContext {
   piniaMobxUtils: PiniaMobxUtilsRenderer
 }
 
-export interface RuneTask {
+export type LoadoutTask = {
   cycle: number
   source: ChampionDataSourceId
   queryKey: string
-  runes: ChampionRunesConfig
-}
+} & (
+  | { kind: 'runes'; value: ChampionRunesConfig }
+  | { kind: 'spells'; value: SummonerSpellsConfig }
+  | { kind: 'items'; value: RecommendedItemSet }
+)
 
-export type RuneAutomationState =
+export type LoadoutAutomationState =
   | { status: 'inactive'; reason: 'no-target' | 'disabled' | 'in-game' }
   | {
       status: 'waiting'

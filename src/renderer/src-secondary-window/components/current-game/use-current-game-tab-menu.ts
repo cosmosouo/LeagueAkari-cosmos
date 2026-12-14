@@ -28,7 +28,7 @@ export function useCurrentGameTabMenu(source: ChampionDataSourceId, isManaged: (
         {
           key: 'retry-apply',
           label: t('opgg.automation.retryApply'),
-          disabled: store.applying.runes
+          disabled: Object.values(store.applying).some(Boolean)
         }
       ]
     }

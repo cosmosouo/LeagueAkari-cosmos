@@ -1,5 +1,3 @@
-import type { ChampionRunesConfig } from '.'
-
 export const GAME_MODE_TYPE_MAP: Record<string, string> = {
   CLASSIC: 'normal',
   ARAM: 'aram',
@@ -9,7 +7,7 @@ export const GAME_MODE_TYPE_MAP: Record<string, string> = {
 }
 
 export function resolveChampionPresetKey(
-  runes: Record<string, ChampionRunesConfig | null> | undefined,
+  presets: Record<string, unknown> | undefined,
   gameMode: string,
   queueType: string,
   position: string
@@ -17,7 +15,7 @@ export function resolveChampionPresetKey(
   if (gameMode === 'CLASSIC') {
     if (queueType.startsWith('RANKED_')) {
       const positionKey = `ranked-${position}`
-      return runes?.[positionKey] ? positionKey : 'ranked-default'
+      return presets?.[positionKey] ? positionKey : 'ranked-default'
     }
 
     return 'normal'
