@@ -28,6 +28,26 @@ export type RankingRow = RankingBase &
       }
   )
 
+export function rankingTier(row: RankingRow) {
+  return row.tier && /^T\d$/.test(row.tier) ? Number(row.tier.slice(1)) : null
+}
+
+export function compareRankingTiers(a: RankingRow, b: RankingRow) {
+  return (rankingTier(a) ?? Infinity) - (rankingTier(b) ?? Infinity) || 0
+}
+
+export function orderRankings(rows: RankingRow[], mode: string) {
+  return [...rows].sort((a, b) => {
+    const tierOrder = compareRankingTiers(a, b)
+    // Rift ranks are local to each lane, so equal tiers retain the source order.
+    if (tierOrder || mode === 'ranked') {
+      return tierOrder
+    }
+
+    return (a.rank ?? Infinity) - (b.rank ?? Infinity)
+  })
+}
+
 // QQ101 derives Mayhem tiers within each profession, before search or sorting.
 export function tierAt(index: number, total: number) {
   let boundary = 1

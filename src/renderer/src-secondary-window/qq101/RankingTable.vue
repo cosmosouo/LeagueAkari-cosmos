@@ -49,7 +49,7 @@ import {
   type DataTableSortState
 } from 'naive-ui'
 import { computed, ref, useTemplateRef } from 'vue'
-import type { RankingRow } from './rankings'
+import { type RankingRow, compareRankingTiers, orderRankings, rankingTier } from './rankings'
 import TierBadge from '@secondary-window/components/champion-statistics/TierBadge.vue'
 import { useWinRateTheme } from '@secondary-window/components/champion-statistics/theme'
 
@@ -97,13 +97,12 @@ const changeOf = (row: RankingRow) => (useWinRank.value ? (row.winChange ?? null
 const nameOf = (row: RankingRow, id: number) =>
   row.kind === 'augment' ? resources.augments.name(id) : resources.champions.name(id)
 
+const orderedRows = computed(() => orderRankings(rows, mode))
+
 const filteredRows = computed(() => {
   const query = committedValue.value.trim().toLocaleLowerCase()
-  // Rift ranks belong to separate lanes. Preserve source order for tied tiers.
-  const orderedRows =
-    mode === 'ranked' ? rows : [...rows].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity))
 
-  return orderedRows.filter(
+  return orderedRows.value.filter(
     (row) =>
       !query ||
       row.ids.some((id) =>
@@ -352,11 +351,9 @@ const columns = computed<DataTableColumns<RankingRow>>(() => {
       key: 'tier',
       width: 64,
       align: 'center',
-      sorter: (a, b) => (a.tier ?? 'Z').localeCompare(b.tier ?? 'Z'),
+      sorter: compareRankingTiers,
 
-      render: (row) => (
-        <TierBadge tier={row.tier && /^T\d$/.test(row.tier) ? Number(row.tier.slice(1)) : null} />
-      )
+      render: (row) => <TierBadge tier={rankingTier(row)} />
     })
   }
 

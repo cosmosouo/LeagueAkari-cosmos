@@ -7,7 +7,7 @@ import {
 } from '@shared/data-adapter/qq101/protocol'
 import { describe, expect, it } from 'vitest'
 
-import { projectRankings } from './rankings'
+import { orderRankings, projectRankings } from './rankings'
 
 function response(payload: object) {
   return {
@@ -59,7 +59,19 @@ describe('QQ101 rankings projection', () => {
       board: 'champions' as const,
       data
     }
-    const tanks = projectRankings(overview, 'tank', resources)
+    const all = projectRankings(overview, 'all', resources)
+    const ordered = orderRankings(all, overview.mode)
+    expect(ordered.slice(0, 6).map((row) => [row.tier, row.rank])).toEqual([
+      ['T0', 1],
+      ['T0', 11],
+      ['T1', 2],
+      ['T1', 12],
+      ['T2', 3],
+      ['T2', 13]
+    ])
+    expect(all[1].rank).toBe(2)
+
+    const tanks = orderRankings(projectRankings(overview, 'tank', resources), overview.mode)
     expect(tanks[0]).toMatchObject({ rank: 11, tier: 'T0' })
     expect(tanks.map((row) => row.tier)).toEqual([
       'T0',
@@ -73,6 +85,18 @@ describe('QQ101 rankings projection', () => {
       'T4',
       'T4'
     ])
+  })
+
+  it('keeps tied Rift lanes in source order and places ungraded champions last', () => {
+    const data = parseQq101TierList(
+      response({
+        datadetails:
+          '1_1__TOP_49_8_1__0_0_0#8_2_T1_MIDDLE_52_10_1__0_0_0#1_3_T1_TOP_48_1_1__0_0_0#2_4_T0_TOP_54_9_1__0_0_0'
+      }),
+      '16.19'
+    )
+    const rows = projectRankings({ mode: 'ranked', data }, 'all', resources)
+    expect(orderRankings(rows, 'ranked').map((row) => row.ids[0])).toEqual([4, 2, 3, 1])
   })
 
   it('retains missing augment resources and both ranking metrics', () => {
