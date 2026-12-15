@@ -34,8 +34,8 @@ export function matchOffer(
   catalog: readonly { id: number; name: string }[]
 ) {
   const entries = catalog.map(({ id, name }) => ({ id, name: normalize(name) }))
-  const slots = titles.map((title) => {
-    const text = normalize(title)
+  const texts = titles.map(normalize)
+  const slots = texts.map((text) => {
     if (text.length < 2 || text.endsWith('碎片') || text.endsWith('shard')) return null
     const exact = entries.find((entry) => entry.name === text)
     if (exact) return exact.id
@@ -44,6 +44,7 @@ export function matchOffer(
     )
     return matches.size === 1 ? [...matches][0] : null
   })
+
   const recognized = slots.filter((id) => id !== null)
   if (
     ![3, 4].includes(slots.length) ||
@@ -51,7 +52,24 @@ export function matchOffer(
     new Set(recognized).size !== recognized.length
   )
     return []
-  return slots
+  if (recognized.length === slots.length) return slots
+
+  // Windows OCR can clip the last character of a short Chinese title. Only
+  // recover it after other cards have established the layout.
+  const resolved = slots.map((id, index) => {
+    const prefix = texts[index]
+    if (id !== null || !/^\p{Script=Han}{2,3}$/u.test(prefix) || prefix.endsWith('碎片')) return id
+
+    const candidates = entries.filter(({ name }) => name.startsWith(prefix))
+    const match = candidates.find(({ name }) => name.length === prefix.length + 1)
+    if (!match || candidates.some((entry) => entry.id !== match.id)) return null
+    return match.id
+  })
+
+  // On collision keep only the original observation, regardless of card order.
+  return resolved.map((id, index) =>
+    resolved.indexOf(id) === resolved.lastIndexOf(id) ? id : slots[index]
+  )
 }
 
 export interface Selection {

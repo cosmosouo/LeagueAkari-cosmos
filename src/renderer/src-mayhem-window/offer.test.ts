@@ -55,6 +55,22 @@ describe('Mayhem offer recognition', () => {
     expect(matchOffer(names.slice(0, 2), catalog)).toEqual([])
   })
 
+  it('recovers a clipped Chinese title only in a confirmed offer with a unique prefix', () => {
+    const scan = ['命运之武器', '秘术冲拳', '双刀', '虚幻武器']
+    const entries = [...catalog, { id: 1058, name: '秘术冲拳' }, { id: 1225, name: '双刀流' }]
+    expect(matchOffer(scan, entries)).toEqual([3081, 1058, 1225, 1029])
+    expect(matchOffer(scan, [...entries, { id: 2000, name: '双刀大师' }])[2]).toBeNull()
+    expect(matchOffer(scan, [...entries, { id: 2001, name: '双刀' }])[2]).toBe(2001)
+    expect(matchOffer(['双刀', '', '虚幻武器'], entries)).toEqual([])
+    expect(matchOffer(['双刀', '双刀流', '虚幻武器'], entries)).toEqual([null, 1225, 1029])
+  })
+
+  it('keeps confirmed cards when two clipped titles would resolve to the same augment', () => {
+    const entries = [...catalog, { id: 1225, name: '双刀流' }]
+    const scan = ['双刀', '双刀', '命运之武器', '虚幻武器']
+    expect(matchOffer(scan, entries)).toEqual([null, null, 3081, 1029])
+  })
+
   it('scores the fourth card, filters noise and ranks within rarity', () => {
     const rows = createMayhemAugmentRecommendations(
       17,
