@@ -105,13 +105,13 @@ export function createCurrentGameState() {
       return this.target?.assignedPosition ?? ''
     },
 
-    get mayhemRunesDisabled(): boolean {
+    get mayhemRunesDisabled(): boolean | undefined {
       const { gameflow } = useLeagueClientStore()
-      // KIWI suppresses ordinary perks by default, including while the map is loading.
+      // A partial gameflow snapshot has not confirmed the map's rune policy yet.
       return (
         this.target?.gameMode === 'KIWI' &&
         gameflow.phase === 'ChampSelect' &&
-        gameflow.session?.map?.properties?.suppressRunesMasteriesPerks !== false
+        gameflow.session?.map?.properties?.suppressRunesMasteriesPerks
       )
     },
 
@@ -441,8 +441,15 @@ export class CurrentGameController {
       }
     }
 
-    if (kind === 'runes' && this._game.mayhemRunesDisabled) {
-      return { status: 'skipped', reason: 'unsupported-mode' }
+    if (kind === 'runes') {
+      const disabled = this._game.mayhemRunesDisabled
+      if (disabled) {
+        return { status: 'skipped', reason: 'unsupported-mode' }
+      }
+
+      if (disabled === undefined && store.sourceStates.opgg.canRequest) {
+        return { status: 'waiting', reason: 'refresh' }
+      }
     }
 
     // 101 provides Mayhem items. OP.GG also loads the champion's standard ARAM reference.

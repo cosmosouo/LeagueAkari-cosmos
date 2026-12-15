@@ -222,10 +222,10 @@ const showDestiny = computed(
     (destinySelected.value && (expanded.value || recentPick.value))
 )
 
-// A reroll updates the visible titles. Only commit a click after the offer closes.
+// The helper can report the shop opening before it clears the previous card titles.
 watch(offer, (current, previous) => {
   const id = previous[store.clicked]
-  if (current.length || !id || store.shopOpen || selection.value.ids.includes(id)) return
+  if (current.length || !id) return
   selection.value = recordChoice(selection.value, id)
 })
 

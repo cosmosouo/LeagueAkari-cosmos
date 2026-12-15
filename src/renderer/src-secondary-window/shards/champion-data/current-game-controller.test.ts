@@ -390,15 +390,40 @@ describe('current game pages and loadout automation', () => {
       defaultSource: 'qq101'
     }
     f.client.gameflow.session!.gameData.queue.gameMode = 'KIWI'
+    f.client.gameflow.session!.map = {
+      properties: { suppressRunesMasteriesPerks: true }
+    } as GameflowSession['map']
     f.select(1, true, '')
     f.openWindow()
     await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
+    expect(f.game.mayhemRunesDisabled).toBe(true)
     expect(f.perks.getPerkInventory).not.toHaveBeenCalled()
     expect(f.champSelectApi.setSummonerSpells).toHaveBeenCalledWith({ spell1Id: 4, spell2Id: 32 })
     expect(f.writeItemSetsToDisk).toHaveBeenCalledOnce()
     expect(f.writeItemSetsToDisk.mock.calls[0][0][0]).toMatchObject({
       blocks: [{ items: [{ id: '3115' }, { id: '6653' }] }]
     })
+  })
+
+  it('waits for Mayhem map permissions and applies only the missing rune page once allowed', async () => {
+    const f = setup()
+    const session = f.client.gameflow.session!
+    session.gameData.queue.id = 2400
+    f.select(1, true, '')
+    f.openWindow()
+
+    await vi.waitFor(() => expect(f.writeItemSetsToDisk).toHaveBeenCalledOnce())
+    expect(f.game.mayhemRunesDisabled).toBeUndefined()
+    expect(f.perks.getPerkInventory).not.toHaveBeenCalled()
+
+    f.client.gameflow.session = {
+      ...session,
+      map: { properties: { suppressRunesMasteriesPerks: false } } as GameflowSession['map']
+    }
+    await vi.waitFor(() => expect(f.perks.putCurrentPage).toHaveBeenCalledWith(100))
+    expect(f.perks.putPage).toHaveBeenCalledOnce()
+    expect(f.champSelectApi.setSummonerSpells).toHaveBeenCalledOnce()
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledOnce()
   })
 
   it.each(['opgg', 'qq101'] as const)(
