@@ -187,8 +187,7 @@ const {
   refresh
 } = useMayhemRecommendations(
   computed(() => store.championId),
-  band,
-  true
+  band
 )
 
 const catalog = computed(() => {

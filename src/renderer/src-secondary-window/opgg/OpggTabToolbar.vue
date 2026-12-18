@@ -202,7 +202,7 @@ const renderTabTooltip = (tab: TabBarTab) => {
 }
 
 const contextMenu = reactive({ show: false, x: 0, y: 0, id: '' })
-const currentGameMenu = useCurrentGameTabMenu('opgg', () =>
+const currentGameMenu = useCurrentGameTabMenu(() =>
   Boolean(snapshot.value.pages[Number(contextMenu.id)]?.currentGame)
 )
 

@@ -13,7 +13,7 @@ export function isChampionDataSourceAllowed(evaluation: FeatureGateEvaluationRes
 }
 
 export function createChampionDataSourcePreferences(): ChampionDataSourcePreferences {
-  return { enabled: { opgg: true, qq101: true }, defaultSource: 'opgg' }
+  return { enabled: { opgg: true, qq101: true }, defaultSource: 'qq101' }
 }
 
 export function getChampionDataSourceStates(

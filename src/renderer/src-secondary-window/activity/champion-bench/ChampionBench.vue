@@ -56,11 +56,19 @@ import { computed } from 'vue'
 
 import BenchChampionPool from './BenchChampionPool.vue'
 import BenchTooltip from './BenchTooltip.vue'
-import type { BenchChampionOption } from './types'
+import type { BenchChampionOption, ChampionRankSource } from './types'
 
-const { currentChampionId, currentChampionRank, rankMode } = defineProps<{
+const {
+  currentChampionId,
+  currentChampionRank,
+  currentChampionGrade,
+  currentChampionSource,
+  rankMode
+} = defineProps<{
   currentChampionId: number | null
   currentChampionRank?: number
+  currentChampionGrade?: string
+  currentChampionSource?: ChampionRankSource
   rankMode?: OpggChampionDataMode | null
   champions: readonly BenchChampionOption[]
   subset: readonly BenchChampionOption[]
@@ -81,7 +89,13 @@ const currentChampionName = computed(() =>
 const currentRankLabel = computed(() => {
   if (!currentChampionRank || !rankMode) return undefined
 
+  const source = currentChampionSource
+    ? t(`activity.championBench.mayhemSource.${currentChampionSource}`)
+    : t('activity.championBench.mayhemSource.qq101')
+  const sourceLabel = currentChampionGrade ? `${source} ${currentChampionGrade}` : source
+
   return t('lanMobile.miniRank', {
+    source: sourceLabel,
     rank: currentChampionRank,
     mode: t(`opgg.filters.modes.${rankMode}`)
   })

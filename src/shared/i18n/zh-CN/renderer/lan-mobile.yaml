@@ -4,7 +4,7 @@ lanMobile:
   disabled: 已关闭
   running: 已开启
   clients: '已连接 {{count}} 台手机'
-  miniRank: 'OP.GG · {{mode}} · 第 {{rank}} 名'
+  miniRank: '{{source}} · {{mode}} · 第 {{rank}} 名'
   miniRankTooltip: '{{champion}} · {{rank}}'
   settings:
     description: 在同一局域网的手机浏览器查看英雄数据，自动跟随电脑切换英雄与筛选条件

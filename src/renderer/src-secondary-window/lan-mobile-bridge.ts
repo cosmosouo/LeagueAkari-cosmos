@@ -23,10 +23,11 @@ import {
   mobileChampionDetailsFromData,
   mobileChampionsFromData
 } from '@shared/lan-mobile/view-model'
-import type {
-  ChampionDataSourceId,
-  Qq101ChampionDataMode,
-  Qq101ChampionDataPosition
+import {
+  CHAMPION_DATA_SOURCE_ORDER,
+  type ChampionDataSourceId,
+  type Qq101ChampionDataMode,
+  type Qq101ChampionDataPosition
 } from '@shared/types/champion-data'
 import {
   OPGG_CHAMPION_DATA_MODES,
@@ -370,7 +371,7 @@ export function useLanMobileBridge(
 
   const source = computed(() => activeSource.value ?? championDataStore.effectiveDefaultSource)
   const view = computed<LanMobileView>(() => {
-    const selectedSource = source.value ?? 'opgg'
+    const selectedSource = source.value ?? CHAMPION_DATA_SOURCE_ORDER[0]
     const sourceCanRequest = championDataStore.sourceStates[selectedSource].canRequest
     const common = {
       locale: resources.runtime.locale,

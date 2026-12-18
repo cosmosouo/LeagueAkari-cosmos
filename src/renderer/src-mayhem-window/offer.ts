@@ -164,7 +164,10 @@ export function scoreOffer(
     const winRate = row?.winRate ?? fallback?.winRate ?? null
     const games = row?.games ?? fallback?.sampleCount ?? 0
     const band = row?.band ?? null
-    const baseline = row?.winRate != null ? baselines.get(band) : details?.champion.stats.winRate
+    const baseline =
+      row?.source === 'aramhex' && row.winRate != null
+        ? baselines.get(band)
+        : details?.champion.stats.winRate
     const delta = winRate != null && baseline != null ? (winRate - baseline) * 100 : null
     const combo = synergy(id, selection.ids, details)
     // Shrink noisy estimates towards the champion baseline. Stage effects are

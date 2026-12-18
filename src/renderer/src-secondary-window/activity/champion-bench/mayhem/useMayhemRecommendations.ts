@@ -40,8 +40,7 @@ function byWinRate<T extends { winRate: number }>(rows: T[]) {
 
 export function useMayhemRecommendations(
   championId: ComputedRef<number>,
-  band: ComputedRef<AramhexBand | null>,
-  inGame = false
+  band: ComputedRef<AramhexBand | null>
 ) {
   const { api } = useInstance(ChampionDataRenderer)
   const store = useChampionDataStore()
@@ -72,7 +71,8 @@ export function useMayhemRecommendations(
       core: tab('core')
     }
   })
-  const version = ref('')
+  const aramhexVersion = ref('')
+  const version = computed(() => official.value?.date || aramhexVersion.value || '')
   const builds = shallowRef<Build[]>([])
   const skills = shallowRef<SkillPlan[]>([])
   const buildSource = ref<'qq101' | 'aramhex' | 'opgg'>('qq101')
@@ -85,7 +85,13 @@ export function useMayhemRecommendations(
   const retry = ref(0)
 
   const recommendations = computed(() =>
-    createMayhemAugmentRecommendations(championId.value, rates.value, official.value, tiers.value)
+    createMayhemAugmentRecommendations(
+      championId.value,
+      rates.value,
+      official.value,
+      tiers.value,
+      stages.value
+    )
   )
 
   watch(
@@ -96,15 +102,14 @@ export function useMayhemRecommendations(
       cleanup(() => controller.abort())
       rates.value = []
       baselines.value = new Map()
-      version.value = ''
+      aramhexVersion.value = ''
       if (id <= 0) return
 
       try {
         const result = await aramhex.loadAugments(id, selected, signal)
         if (signal.aborted) return
         rates.value = result.rows
-        version.value = result.version.snapshotAt
-        if (!inGame) return
+        aramhexVersion.value = result.version.snapshotAt
         const bands = new Set(result.rows.map((row) => row.band))
         await Promise.all(
           [...bands].map(async (actual) => {
@@ -126,24 +131,23 @@ export function useMayhemRecommendations(
     { immediate: true }
   )
 
-  if (inGame)
-    watch(
-      [championId, retry],
-      async ([id], _, cleanup) => {
-        stages.value = null
-        if (id <= 0) return
-        const request = new AbortController()
-        cleanup(() => request.abort())
-        try {
-          const data = await loadAramkitDetails(id, request.signal)
-          if (!request.signal.aborted) stages.value = data
-        } catch (error) {
-          if (!request.signal.aborted)
-            logger.warn('Mayhem', 'Stage and combo data unavailable', error)
-        }
-      },
-      { immediate: true }
-    )
+  watch(
+    [championId, retry],
+    async ([id], _, cleanup) => {
+      stages.value = null
+      if (id <= 0) return
+      const request = new AbortController()
+      cleanup(() => request.abort())
+      try {
+        const data = await loadAramkitDetails(id, request.signal)
+        if (!request.signal.aborted) stages.value = data
+      } catch (error) {
+        if (!request.signal.aborted)
+          logger.warn('Mayhem', 'Stage and combo data unavailable', error)
+      }
+    },
+    { immediate: true }
+  )
 
   watch([championId, band], () => {
     destinyRequest?.abort()
@@ -226,8 +230,6 @@ export function useMayhemRecommendations(
             )
           }
         }
-        if (!inGame) return
-
         if (
           useOpgg &&
           (!builds.value.length ||

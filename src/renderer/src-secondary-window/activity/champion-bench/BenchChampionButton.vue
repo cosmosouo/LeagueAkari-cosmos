@@ -66,18 +66,14 @@ const label = computed(() => {
 const tooltip = computed(() => {
   if (!champion.rank || !champion.rankMode) return label.value
 
-  const rank = champion.rankSource
-    ? [
-        t(`activity.championBench.mayhemSource.${champion.rankSource}`),
-        champion.grade,
-        `#${champion.rank}`
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : t('lanMobile.miniRank', {
-        rank: champion.rank,
-        mode: t(`opgg.filters.modes.${champion.rankMode}`)
-      })
+  const source = champion.rankSource ?? 'qq101'
+  const sourceName = t(`activity.championBench.mayhemSource.${source}`)
+  const sourceLabel = champion.grade ? `${sourceName} ${champion.grade}` : sourceName
+  const rank = t('lanMobile.miniRank', {
+    source: sourceLabel,
+    rank: champion.rank,
+    mode: t(`opgg.filters.modes.${champion.rankMode}`)
+  })
 
   return t('lanMobile.miniRankTooltip', {
     champion: label.value,

@@ -4,7 +4,6 @@ import { useAutoChampConfigStore } from '@renderer-shared/shards/auto-champ-conf
 import { useChampionDataAutomationStore } from '@renderer-shared/shards/champion-data-automation/store'
 import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
 import { resolveChampionPresetKey } from '@shared/shards/auto-champ-config/preset'
-import { CHAMPION_DATA_SOURCE_ORDER, type ChampionDataSourceId } from '@shared/types/champion-data'
 import type { GameflowSession } from '@shared/types/league-client/gameflow'
 import { formatError } from '@shared/utils/errors'
 import { isAbortError } from '@shared/utils/queue-keeper'
@@ -21,6 +20,8 @@ import {
 import type { ChampionDataRendererContext, LoadoutAutomationState, LoadoutTask } from './context'
 import { LoadoutExecutor, type RuneWriteProgress } from './loadout-executor'
 import {
+  AUTOMATIC_LOADOUT_SOURCE_ORDER,
+  type AutomaticLoadoutSourceId,
   type BindCurrentGameSource,
   type CurrentGameInput,
   type RecommendedLoadout,
@@ -79,7 +80,9 @@ function applicationStatus(states: LoadoutAutomationState[]): LoadoutAutomationS
 export type CurrentGameState = ReturnType<typeof createCurrentGameState>
 
 export function createCurrentGameState() {
-  const loadouts = shallowReactive<Partial<Record<ChampionDataSourceId, RecommendedLoadout>>>({})
+  const loadouts = shallowReactive<Partial<Record<AutomaticLoadoutSourceId, RecommendedLoadout>>>(
+    {}
+  )
 
   const game = shallowReactive({
     loadouts,
@@ -125,7 +128,7 @@ export class CurrentGameController {
   constructor(
     private readonly _context: ChampionDataRendererContext,
     private readonly _game: CurrentGameState,
-    private readonly _sources: Record<ChampionDataSourceId, BindCurrentGameSource>,
+    private readonly _sources: Record<AutomaticLoadoutSourceId, BindCurrentGameSource>,
     private readonly _executor: LoadoutExecutor
   ) {}
 
@@ -146,7 +149,7 @@ export class CurrentGameController {
       return target && target.championId > 0 ? target : null
     })
 
-    for (const id of CHAMPION_DATA_SOURCE_ORDER) {
+    for (const id of AUTOMATIC_LOADOUT_SOURCE_ORDER) {
       this._bindSource(id, input)
     }
 
@@ -174,7 +177,7 @@ export class CurrentGameController {
 
     onScopeDispose(() => {
       this._endGame()
-      for (const id of CHAMPION_DATA_SOURCE_ORDER) {
+      for (const id of AUTOMATIC_LOADOUT_SOURCE_ORDER) {
         delete this._game.loadouts[id]
       }
     })
@@ -227,7 +230,7 @@ export class CurrentGameController {
     })
   }
 
-  private _bindSource(id: ChampionDataSourceId, input: ComputedRef<CurrentGameInput | null>) {
+  private _bindSource(id: AutomaticLoadoutSourceId, input: ComputedRef<CurrentGameInput | null>) {
     const { loadouts } = this._game
 
     const failed = (error: unknown) => {
@@ -452,44 +455,143 @@ export class CurrentGameController {
       }
     }
 
-    // 101 provides Mayhem items. OP.GG also loads the champion's standard ARAM reference.
-    const useMayhemReference =
-      target.gameMode === 'KIWI' && kind !== 'items' && store.sourceStates.opgg.canRequest
-    const source = useMayhemReference ? 'opgg' : store.effectiveDefaultSource
-    const loadout = source && this._game.loadouts[source]
-    if (!source || !loadout) {
-      return { status: 'skipped', reason: 'source-unavailable' }
+    let pending: 'idle' | 'loading' | null = null
+    let failure: { message?: string } | null = null
+    let ready: {
+      source: AutomaticLoadoutSourceId
+      loadout: RecommendedLoadout
+    } | null = null
+    let unavailable = false
+    let unsupportedMode = false
+    let missingPosition = false
+    let empty = false
+
+    // Automatic application follows the global source priority independently
+    // of which tab the user last viewed. AramHex is the final equipment fallback
+    // for Mayhem and has no rune, spell, or non-Mayhem recommendations.
+    for (const source of AUTOMATIC_LOADOUT_SOURCE_ORDER) {
+      if (source !== 'aramhex' && !store.sourceStates[source].canRequest) {
+        unavailable = true
+        continue
+      }
+
+      const loadout = this._game.loadouts[source]
+      if (!loadout) {
+        unavailable = true
+        continue
+      }
+
+      const recommendation =
+        kind === 'runes'
+          ? { kind, ...loadout.runes }
+          : kind === 'spells'
+            ? { kind, ...loadout.summonerSpells }
+            : { kind, ...loadout.itemSet }
+
+      switch (recommendation.status) {
+        case 'ready':
+          ready = { source, loadout }
+          break
+        case 'idle':
+        case 'loading':
+          pending = recommendation.status
+          break
+        case 'load-error':
+          failure ??= { message: recommendation.error }
+          continue
+        case 'missing-position':
+          missingPosition = true
+          continue
+        case 'unsupported-mode':
+          if (source !== 'aramhex') {
+            unsupportedMode = true
+          }
+          continue
+        case 'empty':
+          empty = true
+          continue
+        case 'source-unavailable':
+          unavailable = true
+          continue
+      }
+
+      break
     }
 
-    const recommendation =
-      kind === 'runes'
-        ? { kind, ...loadout.runes }
-        : kind === 'spells'
-          ? { kind, ...loadout.summonerSpells }
-          : { kind, ...loadout.itemSet }
-    if (
-      recommendation.status === 'source-unavailable' ||
-      recommendation.status === 'unsupported-mode' ||
-      recommendation.status === 'missing-position'
-    ) {
-      return { status: 'skipped', reason: recommendation.status }
+    if (!ready && !pending && !failure) {
+      if (missingPosition) {
+        return { status: 'skipped', reason: 'missing-position' }
+      }
+
+      if (!empty && unsupportedMode) {
+        return { status: 'skipped', reason: 'unsupported-mode' }
+      }
+
+      if (!empty && unavailable) {
+        return { status: 'skipped', reason: 'source-unavailable' }
+      }
     }
 
     if (!locked) {
       return { status: 'waiting', reason: 'lock' }
     }
 
-    switch (recommendation.status) {
-      case 'idle':
-        return { status: 'waiting', reason: 'refresh' }
-      case 'loading':
-        return { status: 'waiting', reason: 'recommendation' }
-      case 'empty':
-        return { status: 'skipped', reason: 'empty' }
-      case 'load-error':
-        return { status: 'error', reason: 'load', message: recommendation.error }
-      case 'ready':
-        return { cycle: this._game.cycle, source, queryKey: loadout.queryKey, ...recommendation }
+    if (ready) {
+      const { source, loadout } = ready
+      if (kind === 'runes' && loadout.runes.status === 'ready') {
+        return {
+          cycle: this._game.cycle,
+          source,
+          queryKey: loadout.queryKey,
+          kind,
+          value: loadout.runes.value
+        }
+      }
+
+      if (kind === 'spells' && loadout.summonerSpells.status === 'ready') {
+        return {
+          cycle: this._game.cycle,
+          source,
+          queryKey: loadout.queryKey,
+          kind,
+          value: loadout.summonerSpells.value
+        }
+      }
+
+      if (kind === 'items' && loadout.itemSet.status === 'ready') {
+        return {
+          cycle: this._game.cycle,
+          source,
+          queryKey: loadout.queryKey,
+          kind,
+          value: loadout.itemSet.value
+        }
+      }
+    }
+
+    if (pending === 'idle') {
+      return { status: 'waiting', reason: 'refresh' }
+    }
+
+    if (pending === 'loading') {
+      return { status: 'waiting', reason: 'recommendation' }
+    }
+
+    if (failure) {
+      return { status: 'error', reason: 'load', message: failure.message }
+    }
+
+    if (empty) {
+      return { status: 'skipped', reason: 'empty' }
+    }
+
+    return {
+      status: 'skipped',
+      reason: unsupportedMode
+        ? 'unsupported-mode'
+        : missingPosition
+          ? 'missing-position'
+          : 'source-unavailable'
     }
   }
 

@@ -20,9 +20,9 @@ describe('champion data source preferences', () => {
     }
   )
 
-  it('starts with both sources enabled and OP.GG as the default', () => {
+  it('starts with both sources enabled and QQ101 as the default', () => {
     expect(
       championDataSourcePreferencesSchema.parse(createChampionDataSourcePreferences())
-    ).toEqual({ enabled: { opgg: true, qq101: true }, defaultSource: 'opgg' })
+    ).toEqual({ enabled: { opgg: true, qq101: true }, defaultSource: 'qq101' })
   })
 })

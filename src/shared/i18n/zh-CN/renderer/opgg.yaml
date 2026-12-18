@@ -2,7 +2,7 @@ opgg:
   automation:
     currentGame: '当前对局'
     enabled: '自动应用推荐符文、召唤师技能、装备方案'
-    description: '副窗口打开时，锁定英雄后应用默认数据源的推荐，已保存的预设优先。海克斯大乱斗的召唤师技能和可用的普通符文参考 OP.GG 普通大乱斗数据，需启用 OP.GG。'
+    description: '副窗口打开时，锁定英雄后逐项按 QQ101 → OP.GG 的优先级应用推荐，已保存的预设优先。海克斯大乱斗装备在前两者均无数据时由 AramHex 核心三件套补充，召唤师技能和可用符文参考 OP.GG 普通大乱斗数据。'
     preferences: '对局自动页查询偏好'
     preferencesDescription: '模式和分路跟随当前对局，始终使用最新版本。修改偏好后立即刷新推荐，保留已应用的配置。'
     retryApply: '重试应用'
@@ -15,7 +15,7 @@ opgg:
       missing-position: '缺少分路信息，无法自动配置'
       unsupported-mode: '此模式不支持自动应用推荐'
       mayhemRunesDisabled: '本局已禁用普通符文，海克斯强化在对局中选择。'
-      source-unavailable: '默认数据源不可用，本次不自动应用'
+      source-unavailable: '当前没有可用的统计源，本次不自动应用'
       preset: '已保存的英雄预设优先，其他项目使用在线推荐'
       paused: '窗口已隐藏，自动应用已暂停'
       disconnected: '客户端已断开，自动应用已暂停'
@@ -26,7 +26,7 @@ opgg:
       load-error: '推荐加载失败，请刷新重试'
       apply-error: '推荐配置应用失败'
       empty: '此版本暂无可用推荐'
-      other-source: '自动应用使用默认数据源，此来源仅供浏览'
+      other-source: '自动应用按 QQ101 → OP.GG → AramHex 的优先级取用数据，此页面仅供浏览'
   tabs:
     label: OP.GG 页面
     close: 关闭标签页
@@ -114,7 +114,7 @@ opgg:
     unavailableDescription: 当前暂无可用的英雄数据，请稍后再来看看。
     disabled: 已禁用
     noneEnabled: 尚未启用数据源
-    enableDescription: 启用 OP.GG 或 101，开始查看英雄数据。
+    enableDescription: 启用 QQ101 或 OP.GG，开始查看英雄数据。
     openSettings: 打开设置
     qq101Placeholder: 101 数据源界面正在独立设计，当前版本暂不展示数据
     unavailable: 当前没有可用的英雄数据源
@@ -178,7 +178,7 @@ opgg:
         enableLabel: 启用 {{source}}
         enableDescription: 启用此来源的英雄数据查询和推荐。
         defaultSource: 默认数据源
-        defaultDescription: 用于默认显示的英雄数据及自动应用的符文、召唤师技能和装备方案。
+        defaultDescription: 用于默认显示的英雄数据。自动应用始终优先尝试 QQ101，其次 OP.GG，再由 AramHex／ARAMKit 补充缺失数据。
         saveFailed: 保存数据源设置失败，请重试
       temporarilyUnavailable: 暂不可用
       flashPosition:

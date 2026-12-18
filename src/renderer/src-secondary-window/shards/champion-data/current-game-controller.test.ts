@@ -5,14 +5,15 @@ import type { LeagueClientRenderer } from '@renderer-shared/shards/league-client
 import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
 import { createOpggSourceState } from '@secondary-window/opgg/source-context'
 import { createQq101SourceState } from '@secondary-window/qq101/source-context'
+import type { AramhexDataSource } from '@shared/data-sources/aramhex'
 import type { OpggHttpApiAxiosHelper } from '@shared/http-api-axios-helper/opgg'
-import type { ChampionDataSourceId } from '@shared/types/champion-data'
 import type { ChampSelectSession } from '@shared/types/league-client/champ-select'
 import type { GameflowSession } from '@shared/types/league-client/gameflow'
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { effectScope, nextTick } from 'vue'
 
+import { useAramhexCurrentGame } from './aramhex/current-game'
 import { CurrentGameController, createCurrentGameState } from './current-game-controller'
 import { LoadoutExecutor } from './loadout-executor'
 import type { OpggRendererContext } from './opgg/context'
@@ -22,10 +23,17 @@ import { OpggChampionDataLoader } from './opgg/data-loader'
 import { useQq101CurrentGame } from './qq101/current-game'
 import { Qq101ChampionDataController } from './qq101/data-controller'
 import type { Qq101ChampionDataLoader } from './qq101/data-loader'
-import type { BindCurrentGameSource } from './source-contract'
+import {
+  type AutomaticLoadoutSourceId,
+  type BindCurrentGameSource,
+  loadoutStatus
+} from './source-contract'
 import { useChampionDataStore } from './store'
 
 vi.mock('@renderer-shared/i18n', () => ({ i18next: { t: (key: string) => key } }))
+vi.mock('@renderer-shared/shards', () => ({
+  useInstance: () => ({ warn: vi.fn() })
+}))
 
 const rune = {
   primaryStyleId: 8000,
@@ -43,7 +51,7 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-function setup(overrides: Partial<Record<ChampionDataSourceId, BindCurrentGameSource>> = {}) {
+function setup(overrides: Partial<Record<AutomaticLoadoutSourceId, BindCurrentGameSource>> = {}) {
   setActivePinia(createPinia())
   const store = useChampionDataStore()
   const opggState = createOpggSourceState()
@@ -225,6 +233,7 @@ function setup(overrides: Partial<Record<ChampionDataSourceId, BindCurrentGameSo
     {
       opgg: (input) => useOpggCurrentGame(input, opgg),
       qq101: (input) => useQq101CurrentGame(input, qq101),
+      aramhex: () => () => loadoutStatus('unsupported-mode'),
       ...overrides
     },
     runes
@@ -282,7 +291,7 @@ function setup(overrides: Partial<Record<ChampionDataSourceId, BindCurrentGameSo
 }
 
 describe('current game pages and loadout automation', () => {
-  it('uses the temporary default after FG closes the preferred source and does not reapply when it returns', async () => {
+  it('falls back when the preferred source is disabled and does not reapply when it returns', async () => {
     const f = setup()
     const inventory = deferred<{ data: { canAddCustomPage: boolean } }>()
     f.perks.getPerkInventory.mockReturnValueOnce(inventory.promise)
@@ -292,11 +301,11 @@ describe('current game pages and loadout automation', () => {
 
     await vi.waitFor(() => expect(f.perks.getPerkInventory).toHaveBeenCalledOnce())
 
-    f.store.opgg.enabled = false
+    f.store.qq101.enabled = false
 
-    await vi.waitFor(() => expect(f.game.loadouts.qq101?.runes.status).toBe('ready'))
-    expect(f.store.effectiveDefaultSource).toBe('qq101')
-    expect(f.opgg.currentGamePage).toBeNull()
+    await vi.waitFor(() => expect(f.game.loadouts.opgg?.runes.status).toBe('ready'))
+    expect(f.store.effectiveDefaultSource).toBe('opgg')
+    expect(f.qq101.currentGamePage).toBeNull()
 
     inventory.resolve({ data: { canAddCustomPage: true } })
 
@@ -304,11 +313,11 @@ describe('current game pages and loadout automation', () => {
     expect(f.perks.getPerkInventory).toHaveBeenCalledTimes(2)
     expect(f.perks.putPage).toHaveBeenCalledOnce()
 
-    f.store.opgg.enabled = true
+    f.store.qq101.enabled = true
 
-    await vi.waitFor(() => expect(f.game.loadouts.opgg?.runes.status).toBe('ready'))
-    expect(f.store.effectiveDefaultSource).toBe('opgg')
-    expect(f.store.settings.sourcePreferences.defaultSource).toBe('opgg')
+    await vi.waitFor(() => expect(f.game.loadouts.qq101?.runes.status).toBe('ready'))
+    expect(f.store.effectiveDefaultSource).toBe('qq101')
+    expect(f.store.settings.sourcePreferences.defaultSource).toBe('qq101')
     expect(f.perks.putPage).toHaveBeenCalledOnce()
   })
 
@@ -529,32 +538,26 @@ describe('current game pages and loadout automation', () => {
     expect(f.writeItemSetsToDisk).toHaveBeenCalledOnce()
   })
 
-  it.each(['binding', 'reading'])('isolates a source failure during %s', async (failure) => {
-    const fail = () => {
-      throw new Error('source failed')
-    }
-    const f = setup({
-      opgg: failure === 'binding' ? fail : () => fail
-    })
-    f.select(1)
-    f.openWindow()
+  it.each(['binding', 'reading'])(
+    'falls back to OP.GG after a QQ101 %s failure',
+    async (failure) => {
+      const fail = () => {
+        throw new Error('source failed')
+      }
+      const f = setup({
+        qq101: failure === 'binding' ? fail : () => fail
+      })
+      f.select(1)
+      f.openWindow()
 
-    await vi.waitFor(() => expect(f.game.loadouts.qq101?.runes.status).toBe('ready'))
-    expect(f.game.automation).toMatchObject({
-      status: 'error',
-      reason: 'load',
-      message: expect.stringContaining('source failed')
-    })
-    expect(f.perks.putPage).not.toHaveBeenCalled()
-    f.store.settings.sourcePreferences = {
-      ...f.store.settings.sourcePreferences,
-      defaultSource: 'qq101'
+      await vi.waitFor(() => expect(f.game.loadouts.opgg?.runes.status).toBe('ready'))
+      await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
+      expect(f.perks.putPage).toHaveBeenCalledOnce()
+      expect(f.game.loadouts.qq101?.runes.status).toBe('load-error')
     }
-    await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
-    expect(f.perks.putPage).toHaveBeenCalledOnce()
-  })
+  )
 
-  it('shares loaded page data, waits for lock, uses only the default source and preserves ordinary pages', async () => {
+  it('shares loaded page data, waits for lock, uses QQ101 first and preserves ordinary pages', async () => {
     const f = setup()
     f.select(1, false)
     f.openWindow()
@@ -587,10 +590,7 @@ describe('current game pages and loadout automation', () => {
           associatedChampions: [1],
           blocks: [
             expect.objectContaining({
-              items: [
-                { id: '3003', count: 1 },
-                { id: '3119', count: 1 }
-              ]
+              items: [{ id: '3115', count: 1 }]
             })
           ]
         })
@@ -757,7 +757,7 @@ describe('current game pages and loadout automation', () => {
     expect(f.perks.putPage).toHaveBeenCalledOnce()
   })
 
-  it('keeps the pending default-source task when only the other source preferences and data change', async () => {
+  it('keeps the pending QQ101 task when lower-priority OP.GG preferences and data change', async () => {
     const f = setup()
     const inventory = deferred<{ data: { canAddCustomPage: boolean } }>()
     f.perks.getPerkInventory.mockReturnValueOnce(inventory.promise)
@@ -767,23 +767,23 @@ describe('current game pages and loadout automation', () => {
 
     f.store.settings.automation = {
       ...f.store.settings.automation,
-      qq101: { tier: 7 }
+      opgg: { region: 'kr', tier: 'gold_plus' }
     }
     await vi.waitFor(() =>
-      expect(f.qq101.currentGamePage).toMatchObject({
-        query: { tier: 7 },
-        view: { mode: 'ranked', sections: { runes: { status: 'ready' } } }
+      expect(f.opgg.currentGamePage).toMatchObject({
+        status: 'ready',
+        query: { region: 'kr', tier: 'gold_plus' }
       })
     )
-    f.store.qq101.enabled = false
+    f.store.opgg.enabled = false
     await nextTick()
-    expect(f.qq101.currentGamePage).toBeNull()
+    expect(f.opgg.currentGamePage).toBeNull()
 
     inventory.resolve({ data: { canAddCustomPage: true } })
     await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
     expect(f.perks.getPerkInventory).toHaveBeenCalledOnce()
     expect(f.perks.putPage).toHaveBeenCalledOnce()
-    expect(f.api.getRankedChampion).toHaveBeenCalledOnce()
+    expect(f.qqLoader.loadPatches).toHaveBeenCalledOnce()
   })
 
   it.each(['query', 'source', 'position'] as const)(
@@ -799,31 +799,28 @@ describe('current game pages and loadout automation', () => {
       if (change === 'query') {
         f.store.settings.automation = {
           ...f.store.settings.automation,
-          opgg: { region: 'kr', tier: 'gold_plus' }
+          qq101: { tier: 7 }
         }
         await vi.waitFor(() =>
-          expect(f.opgg.currentGamePage).toMatchObject({
-            status: 'ready',
-            query: { region: 'kr', tier: 'gold_plus' }
+          expect(f.qq101.currentGamePage).toMatchObject({
+            query: { tier: 7 },
+            view: { mode: 'ranked', sections: { runes: { status: 'ready' } } }
           })
         )
       } else if (change === 'source') {
-        f.store.settings.sourcePreferences = {
-          ...f.store.settings.sourcePreferences,
-          defaultSource: 'qq101'
-        }
+        f.store.qq101.enabled = false
         await vi.waitFor(() =>
-          expect(f.qq101.currentGamePage?.view).toMatchObject({
-            mode: 'ranked',
-            sections: { runes: { status: 'ready' } }
+          expect(f.opgg.currentGamePage).toMatchObject({
+            status: 'ready',
+            query: { championId: 1 }
           })
         )
       } else {
         f.select(1, true, 'top')
         await vi.waitFor(() =>
-          expect(f.opgg.currentGamePage).toMatchObject({
-            status: 'ready',
-            query: { position: 'top' }
+          expect(f.qq101.currentGamePage).toMatchObject({
+            query: { position: 'TOP' },
+            view: { mode: 'ranked', sections: { runes: { status: 'ready' } } }
           })
         )
       }
@@ -938,8 +935,9 @@ describe('current game pages and loadout automation', () => {
     expect(f.game.automation).toMatchObject({ status: 'skipped', reason: 'preset' })
   })
 
-  it('separates data retry from write retry and never falls back to the other source', async () => {
+  it('separates data retry from write retry without refetching available recommendations', async () => {
     const f = setup()
+    f.store.qq101.enabled = false
     f.api.getRankedChampion.mockRejectedValueOnce(new Error('offline'))
     f.select(1)
     f.openWindow()
@@ -972,6 +970,7 @@ describe('current game pages and loadout automation', () => {
 
   it('stays idle after canceling the managed OP.GG request until the user refreshes', async () => {
     const f = setup()
+    f.store.qq101.enabled = false
     f.select(1, false)
     f.openWindow()
     await vi.waitFor(() => expect(f.opgg.currentGamePage?.status).toBe('ready'))
@@ -995,12 +994,41 @@ describe('current game pages and loadout automation', () => {
     await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
   })
 
-  it('uses QQ101 only when it is the default and does not fall back from empty latest data', async () => {
+  it('falls back from empty QQ101 data to OP.GG', async () => {
     const f = setup()
-    f.store.settings.sourcePreferences = {
-      ...f.store.settings.sourcePreferences,
-      defaultSource: 'qq101'
-    }
+    f.qqLoader.loadRiftSection.mockImplementation(async (key) =>
+      key === 'positions' ? { positions: [{ position: 'MIDDLE', share: 1 }] } : {}
+    )
+    f.select(1)
+    f.openWindow()
+    await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
+    expect(f.qq101.currentGamePage?.query).toMatchObject({ patch: '16.21' })
+    expect(f.perks.putCurrentPage).toHaveBeenCalledOnce()
+    expect(f.champSelectApi.setSummonerSpells).toHaveBeenCalledWith({
+      spell1Id: 4,
+      spell2Id: 14
+    })
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          uid: 'akari1-auto',
+          blocks: [
+            expect.objectContaining({
+              items: [
+                { id: '3003', count: 1 },
+                { id: '3119', count: 1 }
+              ]
+            })
+          ]
+        })
+      ],
+      false
+    )
+  })
+
+  it('skips automatic application when QQ101 and OP.GG both return empty data', async () => {
+    const f = setup()
+    f.store.opgg.enabled = false
     f.qqLoader.loadRiftSection.mockImplementation(async (key) =>
       key === 'positions' ? { positions: [{ position: 'MIDDLE', share: 1 }] } : {}
     )
@@ -1010,12 +1038,83 @@ describe('current game pages and loadout automation', () => {
       expect(f.game.automation).toMatchObject({ status: 'skipped', reason: 'empty' })
     )
     expect(f.perks.putPage).not.toHaveBeenCalled()
-    expect(f.qq101.currentGamePage?.query).toMatchObject({ patch: '16.21' })
-    f.qqLoader.loadRiftSection.mockImplementation(async (key) =>
-      key === 'runes' ? { pages: [rune], date: '', championId: 1 } : {}
+    expect(f.writeItemSetsToDisk).not.toHaveBeenCalled()
+    expect(f.champSelectApi.setSummonerSpells).not.toHaveBeenCalled()
+  })
+
+  it('uses AramHex core builds only after QQ101 and OP.GG both return no Mayhem items', async () => {
+    const loadCoreBuilds = vi.fn(async () => ({
+      version: { patch: '16.21', snapshotAt: '2026-12-13', sequence: 1 },
+      builds: [
+        { games: 100, wins: 60, winRate: 0.6, itemIds: [1001, 1002, 1003] },
+        { games: 100, wins: 55, winRate: 0.55, itemIds: [2001, 2002, 2003] }
+      ]
+    }))
+    const f = setup({
+      aramhex: (input) =>
+        useAramhexCurrentGame(input, {
+          loadCoreBuilds
+        } as Pick<AramhexDataSource, 'loadCoreBuilds'>)
+    })
+    f.client.gameflow.session!.gameData.queue.gameMode = 'KIWI'
+    f.client.gameflow.session!.map = {
+      properties: { suppressRunesMasteriesPerks: true }
+    } as GameflowSession['map']
+    f.qqLoader.loadMayhemDetails.mockResolvedValue({
+      starting: [],
+      boots: [],
+      items: [],
+      builds: [],
+      core: []
+    })
+    const aram = await f.api.getAramChampion()
+    f.api.getAramChampion.mockResolvedValue({
+      data: {
+        data: {
+          ...aram.data.data,
+          summoner_spells: [],
+          core_items: [],
+          runes: [],
+          starter_items: [],
+          last_items: [],
+          boots: [],
+          skill_masteries: []
+        }
+      }
+    })
+
+    f.select(1, true, '')
+    f.openWindow()
+
+    await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
+    expect(loadCoreBuilds).toHaveBeenCalledOnce()
+    expect(f.perks.getPerkInventory).not.toHaveBeenCalled()
+    expect(f.champSelectApi.getMySelections).not.toHaveBeenCalled()
+    expect(f.writeItemSetsToDisk).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          uid: 'akari1-auto',
+          associatedChampions: [1],
+          blocks: [
+            expect.objectContaining({
+              items: [
+                { id: '1001', count: 1 },
+                { id: '1002', count: 1 },
+                { id: '1003', count: 1 }
+              ]
+            }),
+            expect.objectContaining({
+              items: [
+                { id: '2001', count: 1 },
+                { id: '2002', count: 1 },
+                { id: '2003', count: 1 }
+              ]
+            })
+          ]
+        })
+      ],
+      false
     )
-    await f.qq101.retry(f.qq101.currentGamePage!.id, 'runes')
-    await vi.waitFor(() => expect(f.perks.putCurrentPage).toHaveBeenCalledOnce())
   })
 
   it('invalidates an in-flight automatic write when permission is revoked and lets manual application take priority', async () => {

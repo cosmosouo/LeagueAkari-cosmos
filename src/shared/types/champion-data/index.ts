@@ -8,7 +8,7 @@ import type {
 export const CHAMPION_DATA_OPGG_FEATURE_GATE = 'champion-data.opgg'
 export const CHAMPION_DATA_QQ101_FEATURE_GATE = 'champion-data.qq101'
 
-export const CHAMPION_DATA_SOURCE_ORDER = ['opgg', 'qq101'] as const
+export const CHAMPION_DATA_SOURCE_ORDER = ['qq101', 'opgg'] as const
 
 export type ChampionDataSourceId = (typeof CHAMPION_DATA_SOURCE_ORDER)[number]
 

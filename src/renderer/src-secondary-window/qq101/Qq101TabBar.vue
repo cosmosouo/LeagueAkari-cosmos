@@ -179,7 +179,7 @@ const tabItems = computed<TabBarItems>(() => ({
 }))
 
 const menu = reactive({ show: false, x: 0, y: 0, id: '' })
-const currentGameMenu = useCurrentGameTabMenu('qq101', () => managed(pageById(menu.id)))
+const currentGameMenu = useCurrentGameTabMenu(() => managed(pageById(menu.id)))
 
 const menuOptions = computed(() => [
   ...currentGameMenu.options.value,

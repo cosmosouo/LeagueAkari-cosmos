@@ -17,7 +17,7 @@ This community fork of [LeagueAkari/LeagueAkari](https://github.com/LeagueAkari/
 
 - Look up player and match information from supported League of Legends clients.
 - Configure champion select, client workflows, overlays, and desktop utilities.
-- View OP.GG and QQ101 recommendations in the secondary window and mirror them to a phone on the same local network.
+- View QQ101 and OP.GG recommendations in the secondary window and mirror them to a phone on the same local network.
 - View team win rates and tiers on the Activity tab. Choose All players, Casual, Mid or Top 5%. Each statistic identifies its actual sample.
 - On Windows, compare the three augment offers automatically. Hover over the top-right corner and click Builds & skills for win-rate-sorted builds, leveling orders and item suggestions after choosing the Destiny augment.
 - Use the ongoing-game, auxiliary, and cooldown-timer windows.
@@ -28,7 +28,7 @@ See [the local mobile guide](docs/lan-mobile.md) for setup, synchronization, and
 
 Download the `dev` prerelease from [this fork's Releases page](https://github.com/cosmosouo/LeagueAkari-cosmos/releases). The Windows overlay is enabled by default under Window management. Use windowed or borderless mode with the appropriate Windows OCR language installed. Title recognition runs locally while the game is in the foreground.
 
-QQ101 and OP.GG provide the primary statistics. [AramHex public data](https://github.com/czgreat/aramhex-data) supplements them with champion-specific augment win rates, skill bands and Destiny item statistics. Missing bands fall back to the overall sample.
+QQ101 is used first, followed by OP.GG. When both lack the needed field or entry, [AramHex public data](https://github.com/czgreat/aramhex-data) and ARAMKit fill the gap with champion-specific augment win rates, skill bands, core item builds, Destiny item statistics, round-adjusted samples and augment-combination statistics. Missing bands fall back to the overall sample.
 
 Administrator privileges are not normally required. Some Windows shortcuts, overlays, and client-window utilities may require them. Most Riot-operated regions are supported; Tencent-operated servers are not supported.
 

@@ -13,11 +13,11 @@ import { computed, shallowRef, watch } from 'vue'
 
 export interface MayhemChampionStats {
   championId: number
-  winRate: number
+  winRate: number | null
   rank: number
   grade: string
   date: string
-  source: 'qq101' | 'aramhex'
+  source: 'qq101' | 'opgg' | 'aramhex'
   band: AramhexBand | null
   lowSample: boolean
 }
@@ -72,9 +72,10 @@ export function useQq101MayhemStats() {
       enabled,
       selectedBand,
       () => championIds.value.join(','),
-      () => championDataStore.sourceStates.qq101.canRequest
+      () => championDataStore.sourceStates.qq101.canRequest,
+      () => championDataStore.sourceStates.opgg.canRequest
     ],
-    async ([shouldLoad, selectedTier, , canRequestQq101], _, cleanup) => {
+    async ([shouldLoad, selectedTier, , canRequestQq101, canRequestOpgg], _, cleanup) => {
       const ids = championIds.value
       if (!shouldLoad || ids.length === 0) {
         stats.value = {}
@@ -84,9 +85,13 @@ export function useQq101MayhemStats() {
       const request = new AbortController()
       cleanup(() => request.abort())
       const nextStats: Record<number, MayhemChampionStats> = {}
+      const missing = () => ids.filter((championId) => !nextStats[championId])
+      const publish = () => {
+        if (!request.signal.aborted) stats.value = { ...nextStats }
+      }
 
-      try {
-        if (canRequestQq101) {
+      const loadQq101 = async () => {
+        try {
           const overview = await loader.loadOverview(
             { mode: 'aram_mayhem', patch: null, position: 'all', tier: 255 },
             request.signal
@@ -98,6 +103,7 @@ export function useQq101MayhemStats() {
               if (champion.winRate === null || !(champion.winRate >= 0 && champion.winRate <= 1))
                 continue
               const championId = champion.ids[0]
+              if (nextStats[championId]) continue
               nextStats[championId] = {
                 championId,
                 winRate: champion.winRate,
@@ -110,42 +116,85 @@ export function useQq101MayhemStats() {
               }
             }
           }
-        }
-      } catch (error) {
-        if (!request.signal.aborted) {
-          logger.warn(
-            'qq101-mayhem-champion-stats',
-            'Could not load QQ101 Mayhem champion statistics',
-            error
-          )
+          publish()
+        } catch (error) {
+          if (!request.signal.aborted) {
+            logger.warn(
+              'qq101-mayhem-champion-stats',
+              'Could not load QQ101 Mayhem champion statistics',
+              error
+            )
+          }
         }
       }
 
-      if (request.signal.aborted) return
-      stats.value = { ...nextStats }
-      const band = selectedTier === 'all' ? null : selectedTier
-      const needsAramhex =
-        band !== null || ids.some((championId) => nextStats[championId] === undefined)
+      const loadOpgg = async () => {
+        if (!canRequestOpgg || !missing().length) return
 
-      if (needsAramhex) {
         try {
-          const overview = await aramhex.loadHeroes(ids, band, request.signal)
+          const response = await championData.api.opgg.getAramMayhemTiers({
+            signal: request.signal
+          })
           if (request.signal.aborted) return
 
-          for (const [championId, row] of Object.entries(overview.rows)) {
-            if (row.band !== null || !nextStats[Number(championId)]) {
-              nextStats[Number(championId)] = {
-                championId: row.championId,
-                winRate: row.winRate,
-                rank: row.rank,
-                grade: row.rank > 0 ? `T${tierAt(row.rank - 1, row.total)}` : '',
-                date: overview.version.snapshotAt,
-                source: 'aramhex',
-                band: row.band,
-                lowSample: row.lowSample
-              }
+          for (const championId of missing()) {
+            const row = response.data.data.find((entry) => entry.champion_id === championId)
+            if (!row || row.rank <= 0) continue
+
+            nextStats[championId] = {
+              championId,
+              winRate: null,
+              rank: row.rank,
+              grade: Number.isFinite(row.tier) ? `T${row.tier}` : '',
+              date: '',
+              source: 'opgg',
+              band: null,
+              lowSample: false
             }
           }
+          publish()
+        } catch (error) {
+          if (!request.signal.aborted) {
+            logger.warn(
+              'opgg-mayhem-champion-stats',
+              'Could not load OP.GG Mayhem champion statistics',
+              error
+            )
+          }
+        }
+      }
+
+      const putAramhexRows = (
+        rows: Awaited<ReturnType<AramhexDataSource['loadHeroes']>>['rows'],
+        version: string,
+        requestedBand: AramhexBand | null
+      ) => {
+        for (const [key, row] of Object.entries(rows)) {
+          const championId = Number(key)
+          if (requestedBand !== null && row.band !== requestedBand) continue
+          if (nextStats[championId]) continue
+
+          nextStats[championId] = {
+            championId: row.championId,
+            winRate: row.winRate,
+            rank: row.rank,
+            grade: row.rank > 0 ? `T${tierAt(row.rank - 1, row.total)}` : '',
+            date: version,
+            source: 'aramhex',
+            band: row.band,
+            lowSample: row.lowSample
+          }
+        }
+      }
+
+      const loadAramhex = async (band: AramhexBand | null) => {
+        if (!missing().length) return
+
+        try {
+          const overview = await aramhex.loadHeroes(missing(), band, request.signal)
+          if (request.signal.aborted) return
+          putAramhexRows(overview.rows, overview.version.snapshotAt, band)
+          publish()
         } catch (error) {
           if (!request.signal.aborted) {
             logger.warn(
@@ -157,7 +206,38 @@ export function useQq101MayhemStats() {
         }
       }
 
-      if (!request.signal.aborted) stats.value = nextStats
+      const band = selectedTier === 'all' ? null : selectedTier
+      let overallAramhex: Awaited<ReturnType<AramhexDataSource['loadHeroes']>> | null = null
+
+      if (band !== null) {
+        // Only AramHex publishes bracket-specific samples. Use them when the
+        // exact bracket exists, otherwise continue through QQ101 -> OP.GG.
+        try {
+          overallAramhex = await aramhex.loadHeroes(ids, band, request.signal)
+          if (request.signal.aborted) return
+          putAramhexRows(overallAramhex.rows, overallAramhex.version.snapshotAt, band)
+          publish()
+        } catch (error) {
+          if (!request.signal.aborted) {
+            logger.warn(
+              'aramhex-mayhem-champion-stats',
+              'Could not load AramHex Mayhem statistics',
+              error
+            )
+          }
+        }
+      }
+
+      if (canRequestQq101 && missing().length) await loadQq101()
+      await loadOpgg()
+
+      if (missing().length) {
+        if (band !== null && overallAramhex) {
+          putAramhexRows(overallAramhex.rows, overallAramhex.version.snapshotAt, null)
+          publish()
+        }
+        if (missing().length) await loadAramhex(null)
+      }
     },
     { immediate: true }
   )

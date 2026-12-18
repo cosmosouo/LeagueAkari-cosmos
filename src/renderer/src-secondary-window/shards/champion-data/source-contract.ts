@@ -1,5 +1,10 @@
 import type { ChampionRunesConfig, SummonerSpellsConfig } from '@shared/shards/auto-champ-config'
+import { CHAMPION_DATA_SOURCE_ORDER } from '@shared/types/champion-data'
 import type { ComputedRef } from 'vue'
+
+export const AUTOMATIC_LOADOUT_SOURCE_ORDER = [...CHAMPION_DATA_SOURCE_ORDER, 'aramhex'] as const
+
+export type AutomaticLoadoutSourceId = (typeof AUTOMATIC_LOADOUT_SOURCE_ORDER)[number]
 
 /** LCU values shared by every source. Null closes the managed page. */
 export interface CurrentGameInput {

@@ -5,7 +5,7 @@ lanMobile:
   running: Running
   clients_one: '{{count}} phone connected'
   clients_other: '{{count}} phones connected'
-  miniRank: 'OP.GG · {{mode}} · Rank {{rank}}'
+  miniRank: '{{source}} · {{mode}} · Rank {{rank}}'
   miniRankTooltip: '{{champion}} · {{rank}}'
   settings:
     description: View champion data in a phone browser on the same local network and follow desktop champion and filter changes

@@ -34,7 +34,7 @@ describe('champion data source selection', () => {
       defaultSource: 'qq101'
     })
 
-    expect(sources.sources.value.map((source) => source.id)).toEqual(['opgg', 'qq101'])
+    expect(sources.sources.value.map((source) => source.id)).toEqual(['qq101', 'opgg'])
     expect(sources.activeSource.value).toBe('qq101')
 
     windowStore.show = true
@@ -105,8 +105,8 @@ describe('champion data source selection', () => {
     store.opgg.enabled = true
     store.qq101.enabled = true
 
-    expect(sources.activeSource.value).toBe('opgg')
-    expect(store.effectiveDefaultSource).toBe('opgg')
+    expect(sources.activeSource.value).toBe('qq101')
+    expect(store.effectiveDefaultSource).toBe('qq101')
     expect(store.settings).toEqual(settings)
   })
 

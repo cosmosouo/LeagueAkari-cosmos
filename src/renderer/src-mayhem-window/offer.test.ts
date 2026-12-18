@@ -123,6 +123,45 @@ describe('Mayhem offer recognition', () => {
       expect(cards.some((card) => card?.verdict)).toBe(false)
     }
   })
+
+  it('compares ARAMKit win rates with the ARAMKit champion baseline', () => {
+    const rows = [
+      {
+        augmentId: 1029,
+        winRate: 0.57,
+        games: 10000,
+        rating: null,
+        pickRate: null,
+        lowSample: false,
+        source: 'aramkit' as const,
+        ratingSource: null,
+        band: null
+      },
+      {
+        augmentId: 1068,
+        winRate: 0.55,
+        games: 10000,
+        rating: null,
+        pickRate: null,
+        lowSample: false,
+        source: 'aramkit' as const,
+        ratingSource: null,
+        band: null
+      }
+    ]
+    const cards = scoreOffer(
+      [null, 1029, 1068],
+      rows,
+      initial,
+      new Map([[null, 0.4]]),
+      details,
+      rarities
+    )
+
+    expect(cards[1]).toMatchObject({ source: 'aramkit', winRate: 0.57 })
+    expect(cards[1]?.delta).toBeCloseTo(4)
+    expect(cards[1]?.verdict).toBe('best')
+  })
 })
 
 describe('Mayhem owned augments', () => {

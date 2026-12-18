@@ -5,6 +5,7 @@ import { type InjectionKey, inject, onScopeDispose, provide } from 'vue'
 import { createOpggSource } from './opgg/source-context'
 import { createQq101Source } from './qq101/source-context'
 import { ChampionDataRenderer } from './shards/champion-data'
+import { useAramhexCurrentGame } from './shards/champion-data/aramhex/current-game'
 import type { ChampionDataRendererContext } from './shards/champion-data/context'
 import {
   CurrentGameController,
@@ -35,7 +36,8 @@ export function createChampionDataContext(
     game,
     {
       opgg: (input) => useOpggCurrentGame(input, opgg.controller),
-      qq101: (input) => useQq101CurrentGame(input, qq101.controller.pages)
+      qq101: (input) => useQq101CurrentGame(input, qq101.controller.pages),
+      aramhex: (input) => useAramhexCurrentGame(input)
     },
     commands
   )

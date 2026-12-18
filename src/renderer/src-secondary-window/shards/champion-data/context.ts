@@ -2,9 +2,8 @@ import type { AkariIpcRenderer } from '@renderer-shared/shards/ipc'
 import type { LoggerRenderer } from '@renderer-shared/shards/logger'
 import type { PiniaMobxUtilsRenderer } from '@renderer-shared/shards/pinia-mobx-utils'
 import type { ChampionRunesConfig, SummonerSpellsConfig } from '@shared/shards/auto-champ-config'
-import type { ChampionDataSourceId } from '@shared/types/champion-data'
 
-import type { RecommendedItemSet } from './source-contract'
+import type { AutomaticLoadoutSourceId, RecommendedItemSet } from './source-contract'
 
 export {
   CHAMPION_DATA_MAIN_NAMESPACE,
@@ -21,7 +20,7 @@ export interface ChampionDataRendererContext {
 
 export type LoadoutTask = {
   cycle: number
-  source: ChampionDataSourceId
+  source: AutomaticLoadoutSourceId
   queryKey: string
 } & (
   | { kind: 'runes'; value: ChampionRunesConfig }

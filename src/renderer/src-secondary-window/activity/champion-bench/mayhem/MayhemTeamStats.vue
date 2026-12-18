@@ -34,10 +34,13 @@
       <ChampionIcon :champion-id="member.championId" class="size-6 rounded-sm" />
       <div class="flex flex-col leading-tight">
         <span class="text-xs font-medium">{{ resources.champions.name(member.championId) }}</span>
-        <span class="text-la-fg/65 text-[10px] tabular-nums">
+        <span class="text-la-fg/65 flex items-center gap-1 text-[10px] tabular-nums">
           <template v-if="stats[member.championId]">
-            {{ percent(stats[member.championId].winRate) }}
+            <span v-if="stats[member.championId].winRate !== null">
+              {{ percent(stats[member.championId].winRate) }}
+            </span>
             <strong
+              v-if="stats[member.championId].grade"
               class="text-la-link"
               :title="
                 t('activity.championBench.mayhemGrade', { grade: stats[member.championId].grade })
@@ -45,7 +48,10 @@
               >{{ stats[member.championId].grade }}</strong
             >
             <span v-if="stats[member.championId].rank > 0">
-              ·
+              <template
+                v-if="stats[member.championId].winRate !== null || stats[member.championId].grade"
+                >·
+              </template>
               {{ t('activity.championBench.mayhemRank', { rank: stats[member.championId].rank }) }}
             </span>
           </template>
@@ -105,5 +111,5 @@ const bandOptions = computed(() => [
   { label: t('activity.championBench.mayhemTier.high'), value: 'high' }
 ])
 
-const percent = (value: number) => `${(value * 100).toFixed(1)}%`
+const percent = (value: number | null) => (value === null ? '—' : `${(value * 100).toFixed(1)}%`)
 </script>
