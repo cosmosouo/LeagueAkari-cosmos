@@ -98,9 +98,12 @@ function setup(overrides: Partial<Record<AutomaticLoadoutSourceId, BindCurrentGa
     getMySelections: vi.fn(async () => ({ data: { spell1Id: 4, spell2Id: 14 } })),
     setSummonerSpells: vi.fn(async () => {})
   }
+  const chatApi = {
+    chatSend: vi.fn(async () => {})
+  }
   const writeItemSetsToDisk = vi.fn(async (_items: unknown[], _clearPrevious?: boolean) => {})
   const transport = {
-    api: { perks, champSelect: champSelectApi },
+    api: { perks, champSelect: champSelectApi, chat: chatApi },
     writeItemSetsToDisk
   } as unknown as LeagueClientRenderer
   const runes = new LoadoutExecutor(transport, { warn: vi.fn() }, game.markManual)
@@ -276,6 +279,7 @@ function setup(overrides: Partial<Record<AutomaticLoadoutSourceId, BindCurrentGa
     automation,
     perks,
     champSelectApi,
+    chatApi,
     writeItemSetsToDisk,
     runes,
     api,
@@ -1506,5 +1510,79 @@ describe('current game pages and loadout automation', () => {
     expect(f.qq101.currentGamePage!.id).not.toBe(qqId)
     expect(f.opggState.snapshot.openedPages).toHaveLength(2)
     expect(f.qq101State.pages.items).toHaveLength(2)
+  })
+
+  it('sends celebration chat notices when automatic runes, spells and item sets succeed', async () => {
+    const f = setup()
+    f.client.chat.conversations.championSelect = {
+      id: 'champ-select-chat'
+    } as typeof f.client.chat.conversations.championSelect
+    f.select(1)
+    f.openWindow()
+
+    await vi.waitFor(() => expect(f.chatApi.chatSend).toHaveBeenCalledTimes(3))
+    expect(f.chatApi.chatSend).toHaveBeenCalledWith(
+      'champ-select-chat',
+      'opgg.automation.chat.runesApplied',
+      'celebration'
+    )
+    expect(f.chatApi.chatSend).toHaveBeenCalledWith(
+      'champ-select-chat',
+      'opgg.automation.chat.spellsApplied',
+      'celebration'
+    )
+    expect(f.chatApi.chatSend).toHaveBeenCalledWith(
+      'champ-select-chat',
+      'opgg.automation.chat.itemsApplied',
+      'celebration'
+    )
+  })
+
+  it('flushes queued automatic application notices once the champ select chat conversation opens', async () => {
+    const f = setup()
+    f.select(1)
+    f.openWindow()
+
+    await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
+    expect(f.chatApi.chatSend).not.toHaveBeenCalled()
+
+    f.client.chat.conversations.championSelect = {
+      id: 'late-champ-select-chat'
+    } as typeof f.client.chat.conversations.championSelect
+
+    await vi.waitFor(() => expect(f.chatApi.chatSend).toHaveBeenCalledTimes(3))
+    expect(f.chatApi.chatSend).toHaveBeenCalledWith(
+      'late-champ-select-chat',
+      'opgg.automation.chat.runesApplied',
+      'celebration'
+    )
+    expect(f.chatApi.chatSend).toHaveBeenCalledWith(
+      'late-champ-select-chat',
+      'opgg.automation.chat.spellsApplied',
+      'celebration'
+    )
+    expect(f.chatApi.chatSend).toHaveBeenCalledWith(
+      'late-champ-select-chat',
+      'opgg.automation.chat.itemsApplied',
+      'celebration'
+    )
+  })
+
+  it('drops unsent automatic application notices when the selected champion changes', async () => {
+    const f = setup()
+    f.select(1)
+    f.openWindow()
+
+    await vi.waitFor(() => expect(f.game.automation.status).toBe('applied'))
+    expect(f.chatApi.chatSend).not.toHaveBeenCalled()
+
+    f.select(2, false)
+    await nextTick()
+    f.client.chat.conversations.championSelect = {
+      id: 'switched-champ-select-chat'
+    } as typeof f.client.chat.conversations.championSelect
+    await nextTick()
+
+    expect(f.chatApi.chatSend).not.toHaveBeenCalled()
   })
 })

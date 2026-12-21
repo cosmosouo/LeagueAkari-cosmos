@@ -6,6 +6,14 @@ opgg:
     preferences: '对局自动页查询偏好'
     preferencesDescription: '模式和分路跟随当前对局，始终使用最新版本。修改偏好后立即刷新推荐，保留已应用的配置。'
     retryApply: '重试应用'
+    chat:
+      runesApplied: '[$t(common:appName)] 已自动应用推荐符文（{{source}}）：{{name}}'
+      spellsApplied: '[$t(common:appName)] 已自动应用推荐召唤师技能（{{source}}）：{{spell1}} | {{spell2}}'
+      itemsApplied: '[$t(common:appName)] 已自动应用推荐装备方案（{{source}}）：{{name}}'
+      sources:
+        qq101: 'QQ101'
+        opgg: 'OP.GG'
+        aramhex: 'AramHex'
     status:
       idle: '刷新以加载推荐'
       disabled: '自动应用推荐未启用'

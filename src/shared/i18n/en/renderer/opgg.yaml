@@ -6,6 +6,14 @@ opgg:
     preferences: 'Current-game query defaults'
     preferencesDescription: 'Use the current mode and lane with the latest patch. Changing preferences refreshes recommendations and keeps applied settings.'
     retryApply: 'Retry application'
+    chat:
+      runesApplied: '[$t(common:appName)] Automatically applied recommended runes ({{source}}): {{name}}'
+      spellsApplied: '[$t(common:appName)] Automatically applied recommended summoner spells ({{source}}): {{spell1}} | {{spell2}}'
+      itemsApplied: '[$t(common:appName)] Automatically applied recommended item set ({{source}}): {{name}}'
+      sources:
+        qq101: 'QQ101'
+        opgg: 'OP.GG'
+        aramhex: 'AramHex'
     status:
       disabled: 'Automatic recommendations are disabled'
       waiting-champion: 'Waiting for a champion'

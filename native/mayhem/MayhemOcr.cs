@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -56,7 +59,7 @@ internal static class MayhemOcr
 
     private static int Center(Rectangle area, int slot, int count)
     {
-        return area.Left + area.Width / 2 + (int)Math.Round((slot - (count - 1) / 2.0) * area.Height * 0.342);
+        return area.Left + area.Width / 2 + (int)Math.Round((slot - (count - 1) / 2.0) * area.Height * 0.340);
     }
 
     private static OcrResult Recognize(Bitmap image, OcrEngine engine)
@@ -69,7 +72,7 @@ internal static class MayhemOcr
         {
             // League uses light titles on a dark card. Flatten highlights and card textures.
             int light = (bytes[index + 2] * 2 + bytes[index + 1] * 3 + bytes[index]) / 6;
-            byte gray = (byte)Math.Max(0, Math.Min(255, (192 - light) * 3));
+            byte gray = (byte)Math.Max(0, Math.Min(255, (200 - light) * 11 / 5));
             bytes[index] = bytes[index + 1] = bytes[index + 2] = gray;
             bytes[index + 3] = 255;
         }
@@ -87,34 +90,154 @@ internal static class MayhemOcr
         }
     }
 
+    private static string ExtractCenteredTitle(IEnumerable<OcrWord> words, int cellWidth, out double centerError)
+    {
+        centerError = cellWidth;
+        var ordered = words.OrderBy(word => word.BoundingRect.X).ToList();
+        if (ordered.Count == 0) return null;
+
+        // Separate distant edge fragments (card borders or adjacent card titles) from the centered title.
+        var clusters = new List<List<OcrWord>>();
+        var current = new List<OcrWord> { ordered[0] };
+        double maxGap = cellWidth * 0.11;
+        for (int i = 1; i < ordered.Count; i++)
+        {
+            var previous = current[current.Count - 1];
+            if (ordered[i].BoundingRect.Left - previous.BoundingRect.Right > maxGap)
+            {
+                clusters.Add(current);
+                current = new List<OcrWord> { ordered[i] };
+            }
+            else
+            {
+                current.Add(ordered[i]);
+            }
+        }
+        clusters.Add(current);
+
+        double center = cellWidth / 2.0;
+        double bandLeft = cellWidth * 0.36;
+        double bandRight = cellWidth * 0.64;
+        List<OcrWord> best = null;
+        double bestError = double.MaxValue;
+        foreach (var cluster in clusters)
+        {
+            double left = cluster.Min(word => word.BoundingRect.Left);
+            double right = cluster.Max(word => word.BoundingRect.Right);
+            double error = Math.Abs((left + right) / 2.0 - center);
+            bool coversCenter = cluster.Any(word => word.BoundingRect.Left < bandRight && word.BoundingRect.Right > bandLeft);
+            if (!coversCenter || error > cellWidth * 0.18) continue;
+            if (error < bestError)
+            {
+                bestError = error;
+                best = cluster;
+            }
+        }
+
+        if (best == null) return null;
+        centerError = bestError;
+        return String.Concat(best.Select(word => word.Text));
+    }
+
+    private static void DrawSlot(Graphics target, Bitmap strip, Rectangle frame, int slot, int count, int width, double scale, int yOffset, int cellHeight)
+    {
+        int x = Center(frame, slot, count) - width / 2;
+        int sourceX = Math.Max(0, x);
+        int sourceRight = Math.Min(strip.Width, x + width);
+        if (sourceRight <= sourceX) return;
+
+        int destX = (int)Math.Round((sourceX - x) * scale);
+        int destWidth = Math.Max(1, (int)Math.Round((sourceRight - sourceX) * scale));
+        target.DrawImage(strip, new Rectangle(destX, yOffset, destWidth, cellHeight), sourceX, 0, sourceRight - sourceX, strip.Height, GraphicsUnit.Pixel);
+    }
+
+    private static string ScanSingleSlot(Bitmap strip, Rectangle frame, int slot, int count, int width, OcrEngine engine)
+    {
+        const int cellHeight = 128;
+        const int padY = 44;
+        double scale = cellHeight / (double)Math.Max(1, strip.Height);
+        int cellWidth = Math.Max(1, (int)Math.Round(width * scale));
+        using (var page = new Bitmap(cellWidth, cellHeight + padY * 2))
+        using (var target = Graphics.FromImage(page))
+        {
+            target.Clear(Color.Black);
+            target.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            target.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            DrawSlot(target, strip, frame, slot, count, width, scale, padY, cellHeight);
+            double error;
+            var title = ExtractCenteredTitle(Recognize(page, engine).Lines.SelectMany(line => line.Words), cellWidth, out error);
+            return title != null && title.Length >= 2 ? title : null;
+        }
+    }
+
     private static string[] ScanTitles(Bitmap strip, int gameHeight, OcrEngine engine)
     {
         // Both layouts come from one frame so a reroll cannot mix adjacent cards.
         var frame = new Rectangle(0, 0, strip.Width, gameHeight);
-        int width = (int)(gameHeight * 0.306);
-        using (var page = new Bitmap(392, 96 * 7))
+        int width = Math.Max(1, (int)Math.Round(gameHeight * 0.248));
+        const int cellHeight = 112;
+        const int padY = 36;
+        const int rowStep = cellHeight + padY * 2;
+        double scale = cellHeight / (double)Math.Max(1, strip.Height);
+        int cellWidth = Math.Max(1, (int)Math.Round(width * scale));
+        using (var page = new Bitmap(cellWidth, rowStep * 7))
         using (var target = Graphics.FromImage(page))
         {
             target.Clear(Color.Black);
+            target.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            target.PixelOffsetMode = PixelOffsetMode.HighQuality;
             int row = 0;
             for (int count = 3; count <= 4; count++)
             for (int slot = 0; slot < count; slot++)
             {
-                int x = Center(frame, slot, count) - width / 2;
-                target.DrawImage(strip, new Rectangle(0, row++ * 96 + 12, 392, 72), x, 0, width, strip.Height, GraphicsUnit.Pixel);
+                DrawSlot(target, strip, frame, slot, count, width, scale, row++ * rowStep + padY, cellHeight);
             }
             var titles = new string[7];
+            var errors = new double[7];
             var lines = Recognize(page, engine).Lines.SelectMany(line => line.Words)
-                .GroupBy(word => (int)((word.BoundingRect.Y + word.BoundingRect.Height / 2) / 96));
+                .GroupBy(word => (int)((word.BoundingRect.Y + word.BoundingRect.Height / 2) / rowStep));
             foreach (var line in lines)
             {
-                // The wrong layout contains only fragments at either edge of each row.
-                if (line.Key >= titles.Length || !line.Any(word => word.BoundingRect.Left < 240 && word.BoundingRect.Right > 152)) continue;
-                titles[line.Key] = String.Concat(line.OrderBy(word => word.BoundingRect.X).Select(word => word.Text));
+                if (line.Key < 0 || line.Key >= titles.Length) continue;
+                double error;
+                var title = ExtractCenteredTitle(line, cellWidth, out error);
+                if (title != null)
+                {
+                    titles[line.Key] = title;
+                    errors[line.Key] = error;
+                }
             }
             var three = titles.Take(3).ToArray();
             var four = titles.Skip(3).ToArray();
-            return CountTitles(four) > CountTitles(three) ? four : three;
+            int threeCount = CountTitles(three);
+            int fourCount = CountTitles(four);
+            string[] chosen;
+            if (fourCount != threeCount)
+            {
+                chosen = fourCount > threeCount ? four : three;
+            }
+            else if (fourCount == 0)
+            {
+                chosen = three;
+            }
+            else
+            {
+                double threeError = errors.Take(3).Where((_, i) => three[i] != null && three[i].Length >= 2).Sum();
+                double fourError = errors.Skip(3).Where((_, i) => four[i] != null && four[i].Length >= 2).Sum();
+                chosen = fourError < threeError ? four : three;
+            }
+
+            // Retry empty slots individually once a card layout is confirmed.
+            if (CountTitles(chosen) >= 2)
+            {
+                for (int slot = 0; slot < chosen.Length; slot++)
+                {
+                    if (chosen[slot] != null && chosen[slot].Length >= 2) continue;
+                    var recovered = ScanSingleSlot(strip, frame, slot, chosen.Length, width, engine);
+                    if (recovered != null) chosen[slot] = recovered;
+                }
+            }
+            return chosen;
         }
     }
 
@@ -212,17 +335,24 @@ internal static class MayhemOcr
     private static void SelfTest(OcrEngine engine, string[] args)
     {
         if (engine == null) throw new InvalidOperationException("No Windows OCR language installed");
-        var names = new[] { "命运之武器", "秘术冲拳", "双刀流", "虚幻武器" };
-        using (var font = new Font("Microsoft YaHei", 20, FontStyle.Bold))
+        var names = new[] { "练腿日", "海克斯科技龙魂", "大力", "吵闹鬼" };
+        using (var font = new Font("Microsoft YaHei", 19, FontStyle.Bold, GraphicsUnit.Pixel))
         using (var format = new StringFormat { Alignment = StringAlignment.Center })
-        using (var strip = new Bitmap(1440, 60))
+        using (var borderPen = new Pen(Color.FromArgb(240, 215, 145), 2f))
+        using (var strip = new Bitmap(1534, 40))
         using (var graphics = Graphics.FromImage(strip))
         {
+            graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             foreach (int count in new[] { 3, 4, 4, 3 })
             {
                 graphics.Clear(Color.Black);
                 for (int slot = 0; slot < count; slot++)
-                    graphics.DrawString(names[slot], font, Brushes.White, Center(new Rectangle(0, 0, 1440, 1080), slot, count), 10, format);
+                {
+                    int center = Center(new Rectangle(0, 0, strip.Width, 1080), slot, count);
+                    graphics.DrawLine(borderPen, center - 150, 0, center - 150, strip.Height);
+                    graphics.DrawLine(borderPen, center + 150, 0, center + 150, strip.Height);
+                    graphics.DrawString(names[slot], font, Brushes.White, center, 10, format);
+                }
                 var titles = ScanTitles(strip, 1080, engine);
                 Console.WriteLine(Json.Serialize(titles));
                 if (titles.Length != count || CountTitles(titles) != count) throw new InvalidOperationException("Bad card layout");
@@ -236,7 +366,7 @@ internal static class MayhemOcr
             }
             graphics.Clear(Color.Black);
             for (int slot = 0; slot < 4; slot += 3)
-                graphics.DrawString(names[slot], font, Brushes.White, Center(new Rectangle(0, 0, 1440, 1080), slot, 4), 10, format);
+                graphics.DrawString(names[slot], font, Brushes.White, Center(new Rectangle(0, 0, strip.Width, 1080), slot, 4), 10, format);
             var partial = ScanTitles(strip, 1080, engine);
             if (partial.Length != 4 || partial[0] == null || partial[3] == null || CountTitles(partial) != 2)
                 throw new InvalidOperationException("Partial four-card layout lost a column");
@@ -292,7 +422,7 @@ internal static class MayhemOcr
                 if (clock.ElapsedMilliseconds >= 420)
                 {
                     string[] titles;
-                    using (var strip = Capture(area, 0.382, 0.056, 1.34)) titles = ScanTitles(strip, area.Height, engine);
+                    using (var strip = Capture(area, 0.390, 0.037, 1.42)) titles = ScanTitles(strip, area.Height, engine);
                     if (GetForegroundWindow() != window) continue;
                     bool visible;
                     using (var header = Capture(area, 0.025, 0.275, 1.6))

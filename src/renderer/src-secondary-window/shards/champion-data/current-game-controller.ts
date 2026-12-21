@@ -125,6 +125,9 @@ export function createCurrentGameState() {
 }
 
 export class CurrentGameController {
+  private _pendingChatMessages: { cycle: number; message: string }[] = []
+  private _flushingChat = false
+
   constructor(
     private readonly _context: ChampionDataRendererContext,
     private readonly _game: CurrentGameState,
@@ -174,6 +177,16 @@ export class CurrentGameController {
         applications.map((application) => application.value)
       )
     })
+
+    watch(
+      () => [client.gameflow.phase, client.chat.conversations.championSelect?.id] as const,
+      ([phase, conversationId]) => {
+        if (phase === 'ChampSelect' && conversationId) {
+          void this._flushChatMessages()
+        }
+      },
+      { immediate: true }
+    )
 
     onScopeDispose(() => {
       this._endGame()
@@ -379,6 +392,7 @@ export class CurrentGameController {
 
   private _resetWrites() {
     this._game.cycle++
+    this._pendingChatMessages = []
     for (const write of Object.values(this._game.writes)) {
       write.applied = false
       write.manual = false
@@ -600,23 +614,45 @@ export class CurrentGameController {
     isCurrent: () => boolean,
     progress: RuneWriteProgress = {}
   ) {
+    const client = useLeagueClientStore()
     const championId = this._game.championId
     const write = this._game.writes[task.kind]
     write.running = true
     write.failure = null
 
     try {
+      const source = i18next.t(`opgg.automation.chat.sources.${task.source}`, { ns: 'renderer' })
+      let chatMessage: string
+
       if (task.kind === 'runes') {
-        const name = `[${i18next.t('appName', { ns: 'common' })}] ${useLeagueClientStore().gameData.championName(championId)}`
+        const name = `[${i18next.t('appName', { ns: 'common' })}] ${client.gameData.championName(championId)}`
         await this._executor.setRunes(task.value, name, progress, isCurrent)
+        chatMessage = i18next.t('opgg.automation.chat.runesApplied', {
+          ns: 'renderer',
+          source,
+          name
+        })
       } else if (task.kind === 'spells') {
-        await this._executor.setSummonerSpells(task.value, isCurrent)
+        const spells = await this._executor.setSummonerSpells(task.value, isCurrent)
+        const summonerSpells = client.gameData.summonerSpells
+        chatMessage = i18next.t('opgg.automation.chat.spellsApplied', {
+          ns: 'renderer',
+          source,
+          spell1: summonerSpells[spells.spell1Id]?.name ?? spells.spell1Id,
+          spell2: summonerSpells[spells.spell2Id]?.name ?? spells.spell2Id
+        })
       } else {
         await this._executor.setItemSet(task.value, { championId, isCurrent })
+        chatMessage = i18next.t('opgg.automation.chat.itemsApplied', {
+          ns: 'renderer',
+          source,
+          name: task.value.title
+        })
       }
 
       if (task.cycle === this._game.cycle) {
         write.applied = true
+        this._enqueueChatMessage(task.cycle, chatMessage)
       }
     } catch (error) {
       if (!isAbortError(error) && isCurrent()) {
@@ -626,6 +662,36 @@ export class CurrentGameController {
       }
     } finally {
       write.running = false
+    }
+  }
+
+  private _enqueueChatMessage(cycle: number, message: string) {
+    this._pendingChatMessages.push({ cycle, message })
+    void this._flushChatMessages()
+  }
+
+  private async _flushChatMessages() {
+    if (this._flushingChat) {
+      return
+    }
+
+    this._flushingChat = true
+    try {
+      const client = useLeagueClientStore()
+      while (this._pendingChatMessages.length) {
+        if (client.gameflow.phase !== 'ChampSelect' || !client.chat.conversations.championSelect) {
+          break
+        }
+
+        const next = this._pendingChatMessages.shift()!
+        if (next.cycle !== this._game.cycle) {
+          continue
+        }
+
+        await this._executor.sendChat(next.message)
+      }
+    } finally {
+      this._flushingChat = false
     }
   }
 }
